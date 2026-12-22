@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"errors"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,27 +36,21 @@ func TestInboxOutsideHome(t *testing.T) {
 	}
 }
 
-// An inbox from a release before 0.9.0 is a real directory in the home:
-// its pending files move to the new inbox, the directory is kept as
-// inbox.0.8.0 with its processed/ history, and ~/inbox becomes the link.
-func TestLegacyInboxMoved(t *testing.T) {
-	h := newHarness(t, done())
-	// An upgraded agent keeps its user, so its home is not cleared.
+func TestLegacyInboxPreserved(t *testing.T) {
+	h := newHarness(t)
 	h.cfg.System.(*fakeSystem).seed("agent-1", "main", h.mainHome)
 	old := filepath.Join(h.mainHome, "inbox")
-	os.MkdirAll(filepath.Join(old, "processed"), 0o750)
-	os.WriteFile(filepath.Join(old, "processed", "earlier.md"), []byte("read"), 0o644)
-	os.WriteFile(filepath.Join(old, "pending.md"), []byte("unread"), 0o644)
-	h.start()
-	records := h.waitEnds(h.mainID, 1)
-	if from := inboxRecordFrom(records, "unread"); from == "" {
-		t.Fatalf("pending file not collected: %v", records)
+	if err := os.MkdirAll(old, 0o750); err != nil {
+		t.Fatal(err)
 	}
-	if target, err := os.Readlink(old); err != nil || target != h.cfg.Inbox("agent-1") {
-		t.Fatalf("~/inbox %q %v", target, err)
+	pending := filepath.Join(old, "pending")
+	if err := os.WriteFile(pending, []byte("unread"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(h.mainHome, "inbox.0.8.0", "processed", "earlier.md")); err != nil {
-		t.Fatalf("history not kept: %v", err)
+	h.run()
+	waitFor(t, "blocked admission", func() bool { return strings.Contains(h.logs.String(), "seed home") })
+	if !fileContains(pending, "unread") {
+		t.Fatal("changed the legacy inbox")
 	}
 }
 
@@ -105,39 +99,14 @@ func TestCleanNameRejectsPasswdSeparators(t *testing.T) {
 	}
 }
 
-// A failed migration stops the daemon: nothing else is safe to run on a
-// half-migrated passwd. Users the migration does not keep are marked
-// removed, so the sweep deletes them through the full sequence.
-func TestLegacyPoolMigrationFailsClosed(t *testing.T) {
+func TestLegacyPoolBlocksStartup(t *testing.T) {
 	h := newHarness(t)
-	sys := h.cfg.System.(*fakeSystem)
-	for _, name := range []string{"agent-1", "agent-2", "agent-3"} {
-		home := h.cfg.Home(name)
-		os.MkdirAll(home, 0o755)
-		sys.seed(name, "", home)
-	}
-	pool := filepath.Join(h.cfg.Lib, "pool.json")
-	os.WriteFile(pool, []byte(`[{"user":"agent-1","agent":"main","state":"active"},{"user":"agent-2","agent":"main/agents/r","state":"reclaiming"}]`), 0o600)
-	sys.setFail("comment agent-1 main", errors.New("usermod: busy"))
-	if err := migratePool(h.cfg, sys); err == nil || !strings.Contains(err.Error(), "busy") {
-		t.Fatalf("migration error %v", err)
-	}
-	if sys.called("userdel agent-2") || sys.called("userdel agent-3") {
-		t.Fatalf("deleted during a failed migration: %v", sys)
-	}
-	if _, err := os.Stat(pool); err != nil {
-		t.Fatal("pool.json removed after a failure")
-	}
-	sys.setFail("comment agent-1 main", nil)
-	if err := migratePool(h.cfg, sys); err != nil {
+	if err := os.WriteFile(filepath.Join(h.cfg.Lib, "pool.json"), []byte("[]"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	users, _ := sys.Users("agent-")
-	want := []User{{"agent-1", "main"}, {"agent-2", removedMark + "main/agents/r"}, {"agent-3", removedMark + "agent-3"}}
-	if len(users) != 3 || users[0] != want[0] || users[1] != want[1] || users[2] != want[2] {
-		t.Fatalf("users %v, want %v", users, want)
-	}
-	if sys.called("userdel agent-2") || sys.called("userdel agent-3") {
-		t.Fatalf("the migration deleted users itself: %v", sys)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := Run(ctx, h.cfg); err == nil || !strings.Contains(err.Error(), "v0.9.0") {
+		t.Fatalf("legacy pool: %v", err)
 	}
 }

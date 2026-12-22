@@ -108,7 +108,7 @@ func TestValidate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = Validate(cfg, providers)
+		_, err = Validate(cfg, providers)
 		if c.want == "" && err != nil || c.want != "" && (err == nil || err.Error() != c.want) {
 			t.Errorf("%s: got %v want %q", c.config, err, c.want)
 		}
@@ -147,15 +147,15 @@ func TestEnvRoundTrip(t *testing.T) {
 }
 
 func TestImageTypes(t *testing.T) {
-	d := proto.DescribeResponse{Models: []proto.Model{{ID: "a", ImageTypes: []string{"image/png"}}, {ID: "b"}}}
-	if got := ImageTypes(d, "a"); !reflect.DeepEqual(got, []string{"image/png"}) {
-		t.Errorf("a: got %v", got)
+	providers := map[string]proto.DescribeResponse{"p": {Models: []proto.Model{{ID: "a", ImageTypes: []string{"image/png"}}, {ID: "b"}}}}
+	if m, err := Validate(Config{Provider: "p", Model: "a"}, providers); err != nil || !reflect.DeepEqual(m.ImageTypes, []string{"image/png"}) {
+		t.Errorf("a: %v, %v", m.ImageTypes, err)
 	}
-	if got := ImageTypes(d, "b"); got != nil {
-		t.Errorf("b: got %v", got)
+	if m, err := Validate(Config{Provider: "p", Model: "b"}, providers); err != nil || m.ImageTypes != nil {
+		t.Errorf("b: %v, %v", m.ImageTypes, err)
 	}
-	if got := ImageTypes(d, "missing"); got != nil {
-		t.Errorf("missing: got %v", got)
+	if m, err := Validate(Config{Provider: "p", Model: "missing"}, providers); err == nil || m.ImageTypes != nil {
+		t.Errorf("missing: %v, %v", m.ImageTypes, err)
 	}
 }
 

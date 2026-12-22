@@ -68,6 +68,16 @@ func complete(t *testing.T, h handler, req proto.CompleteRequest) proto.Complete
 	return h.Complete(context.Background(), req)
 }
 
+// Replay the content returned by the provider exactly as the daemon would.
+func assistant(t *testing.T, id, content string) proto.Message {
+	t.Helper()
+	r := parseResponse([]byte(`{"content":` + content + `}`))
+	if r.Error != nil {
+		t.Fatal(r.Error.Message)
+	}
+	return proto.Message{Role: "assistant", Text: r.Text, Command: r.Command, Wait: r.Wait, CallID: id, Opaque: r.Opaque}
+}
+
 func strp(s string) *string { return &s }
 
 // blocks returns messages[i].content as a list of objects.
@@ -190,10 +200,12 @@ func TestMessageMapping(t *testing.T) {
 		Messages: []proto.Message{
 			{Role: "user", Content: "first"},
 			{Role: "user", Content: "second"},
-			{Role: "assistant", Text: "running it", Command: strp("ls -la"), CallID: "c1"},
+			assistant(t, "c1",
+				`[{"type":"text","text":"running it"},{"type":"tool_use","id":"c1","name":"sh","input":{"command":"ls -la"}}]`),
 			{Role: "tool", CallID: "c1", Content: "total 0"},
 			{Role: "user", Content: "after tool"},
-			{Role: "assistant", Text: "all done"},
+			assistant(t, "",
+				`[{"type":"text","text":"all done"}]`),
 			{Role: "user", Content: "thanks"},
 		},
 	})
@@ -497,7 +509,7 @@ func TestCacheMarkersCappedWithManySystemBlocks(t *testing.T) {
 }
 
 // The sh call's wait argument passes through unchanged in both directions,
-// and a call without one is rebuilt exactly as before wait existed.
+// and a call without one stays unchanged.
 func TestWaitArgument(t *testing.T) {
 	api := &fakeAPI{status: 200, body: `{"type":"message","role":"assistant","content":[
 		{"type":"tool_use","id":"toolu_1","name":"sh","input":{"command":"make","wait":600}}
@@ -506,9 +518,11 @@ func TestWaitArgument(t *testing.T) {
 	resp := complete(t, newHandler(srv), proto.CompleteRequest{
 		Messages: []proto.Message{
 			{Role: "user", Content: "go"},
-			{Role: "assistant", Command: strp("make"), Wait: json.RawMessage(`600`), CallID: "c1"},
+			assistant(t, "c1",
+				`[{"type":"tool_use","id":"c1","name":"sh","input":{"command":"make","wait":600}}]`),
 			{Role: "tool", CallID: "c1", Content: "ok"},
-			{Role: "assistant", Command: strp("ls"), CallID: "c2"},
+			assistant(t, "c2",
+				`[{"type":"tool_use","id":"c2","name":"sh","input":{"command":"ls"}}]`),
 			{Role: "tool", CallID: "c2", Content: "ok"},
 		},
 	})
@@ -635,6 +649,18 @@ func TestDescribeCaching(t *testing.T) {
 	for _, m := range d.Models {
 		if !strings.Contains(d.Caching, m.ID) {
 			t.Errorf("caching text does not name %s", m.ID)
+		}
+	}
+}
+
+func TestMissingHistory(t *testing.T) {
+	api := &fakeAPI{status: 200, body: okBody}
+	h := newHandler(api.serve(t))
+	for _, raw := range []string{"", "null", "[]", `[{"type":"text","text":"hello"}]`} {
+		req := proto.CompleteRequest{Messages: []proto.Message{{Role: "assistant", Command: strp("pwd"), CallID: "1", Opaque: json.RawMessage(raw)}}}
+		resp := complete(t, h, req)
+		if resp.Error == nil || resp.Error.Kind != proto.ErrInvalidRequest || len(api.requests) != 0 {
+			t.Fatalf("history %q: %+v", raw, resp)
 		}
 	}
 }

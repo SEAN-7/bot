@@ -20,7 +20,6 @@ const captureLimit = 8 << 20
 
 type Options struct {
 	Dir     string
-	Home    string
 	Env     []string
 	User    *syscall.Credential // nil runs as the current user
 	Timeout time.Duration

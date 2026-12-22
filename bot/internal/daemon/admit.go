@@ -11,7 +11,7 @@ import (
 	"github.com/SEAN-7/bot/internal/seed"
 )
 
-// admit gives the agent at ctrl a pool user and a home, and starts its
+// admit gives the agent at ctrl a Unix user and a home, and starts its
 // loop. It returns nil when ctrl is not an agent (yet), or the agent cannot
 // start yet: no user is free, its user is still being reclaimed, or a step
 // failed and is retried at the next poll. Only the poll goroutine calls it.
@@ -143,9 +143,7 @@ func (d *daemon) admission(parent *agent, ctrl, held string) (bool, error) {
 // reads what was collected) and agents/ in the home (closed to others, so
 // a child the agent lets through its home never reads its siblings'
 // control directories). A directory that exists is left as it is; anything
-// else of that name is an error, and the agent does not start. An inbox
-// from a release before 0.9.0, a real directory in the home, is moved
-// aside once, its pending files into the new inbox.
+// else of that name is an error, and the agent does not start.
 func (a *agent) seed() error {
 	if err := a.fs.Mkdir(filepath.Join(a.inbox, "processed"), 0o750); err != nil {
 		return err
@@ -153,55 +151,15 @@ func (a *agent) seed() error {
 	if err := a.fs.Mkdir(filepath.Join(a.home, "agents"), 0o750); err != nil {
 		return err
 	}
-	if err := a.moveLegacyInbox(); err != nil {
-		return err
-	}
 	if err := a.fs.Symlink(a.inbox, filepath.Join(a.home, "inbox")); err != nil {
 		return err
 	}
-	for _, file := range []struct{ name, text string }{{"README.md", seed.README}} {
-		path := filepath.Join(a.home, file.name)
-		_, err := a.fs.Stat(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			err = a.fs.Write(path, []byte(file.text), 0o644)
-		}
-		if err != nil {
-			return err
-		}
+	path := filepath.Join(a.home, "README.md")
+	_, err := a.fs.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return a.fs.Write(path, []byte(seed.README), 0o644)
 	}
-	return nil
-}
-
-// moveLegacyInbox handles a ~/inbox that is a real directory, left by a
-// release before 0.9.0: it is renamed to ~/inbox.0.8.0, keeping its
-// processed/ history, and its regular files, the pending ones, are moved
-// into the inbox, which shares the filesystem. Nothing happens otherwise.
-func (a *agent) moveLegacyInbox() error {
-	old := filepath.Join(a.home, "inbox")
-	e, err := a.fs.Stat(old)
-	if errors.Is(err, fs.ErrNotExist) || (err == nil && e.Type != "dir") {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	kept := old + ".0.8.0"
-	if err := a.fs.Rename(old, kept); err != nil {
-		return err
-	}
-	entries, err := a.fs.List(kept)
-	if err != nil {
-		return err
-	}
-	for _, f := range entries {
-		if f.Type != "file" {
-			continue
-		}
-		if err := a.fs.Rename(filepath.Join(kept, f.Name), filepath.Join(a.inbox, f.Name)); err != nil {
-			return err
-		}
-	}
-	a.logf("moved the pre-0.9.0 inbox aside as %s", kept)
-	return nil
+	return err
 }
 
 // adoptConfig moves the starting config.json from the control directory into
@@ -252,8 +210,7 @@ func (d *daemon) admitFailed(ctrl, name, step string, err error) {
 	}
 }
 
-// holdBack reports an agent no pool user is given to: as many entries as
-// max_agents, or as the pool users there are, already exist.
+// holdBack reports that max_agents has been reached.
 func (d *daemon) holdBack(parent *agent, ctrl, name string) {
 	n := d.settings.MaxAgents
 	d.notStarted(parent, ctrl, name, fmt.Sprintf(MsgLimitFmt, n), fmt.Sprintf(MsgLimitParentFmt, filepath.Base(ctrl), n))

@@ -131,14 +131,11 @@ An agent's id is its path from root (`main`, `main/agents/research`); it
 keys journals, delivery records and the user's comment field. Root has
 control directories but no loop, inbox, journal or owner.
 
-- **Startup.** Require root. Resolve the provider user, start root's
-  helper, create `/home/.inbox` (0711),
-  migrate a `pool.json` left by a release before 0.9.0 (its active
-  entries' users get their agent ids as comments, every other `agent-N`
-  user is marked removed for the sweep to delete, and the file goes; a
-  failure stops the daemon, so the service retries; the code leaves in
-  0.10.0), then poll about once a second: read the agent users from the
-  passwd file, finish any deletion in progress, walk the tree.
+- **Startup.** Require root. Refuse startup if the legacy `pool.json`
+  remains in `/var/lib/agent`. Resolve the provider user, start root's
+  helper, create `/home/.inbox` (0711), then poll about once a second.
+  Each poll reads the agent users from the passwd file, finishes any
+  deletion in progress and walks the tree.
 - **Discovery.** Walk the tree breadth-first, listing each node's `agents/`
   through its own helper without following symlinks. A control directory is
   a real directory owned by the node's user in an `agents/` that is itself
@@ -157,8 +154,7 @@ control directories but no loop, inbox, journal or owner.
   a previous user of the name may have left in the home; set the group's
   members; create `inbox/processed` and `agents/` where missing (`mkdir`
   0750; an existing directory of the user's is left as it is, anything
-  else of that name fails the step); move a pre-0.9.0 `~/inbox` directory
-  to `~/inbox.0.8.0` and its regular files into the inbox; link `~/inbox`;
+  else of that name fails the step). Link `~/inbox` and
   write the seed `README.md` where missing; grant the user `wx` on its
   parent's inbox (not for root's children); move the starting `config.json` into the home
   unless it already has one; enable lingering; create the journal
@@ -314,8 +310,7 @@ the version is unchanged.
 Sources live in `plugins/<name>/`; releases publish each as
 `plugin-<name>-linux-<arch>`, and `install.sh` verifies the ones it
 installs against the checksums pinned in it. `agent provider install`
-itself verifies nothing: root installs any plugin it chooses, from a file
-or a URL.
+itself trusts the local file supplied by root.
 
 - **anthropic**: Messages API, `ANTHROPIC_API_KEY`. Cache markers on each
   system segment (at most the last three) and the latest message. Declares
@@ -345,8 +340,8 @@ or a URL.
 ## The binary
 
 `agent daemon` (the service, root only), the hidden `agent _fsio` (the file
-helper), `agent provider install NAME SOURCE` (root: install the plugin
-binary at SOURCE, a file or an http(s) URL of at most 64 MiB, as NAME,
+helper), `agent provider install NAME FILE` (root: install the local
+plugin binary as NAME,
 prompt for missing settings and refresh `providers.json`) and
 `agent help`. The commands 0.7.0 kept (`new`, `remove`, `send`, `message`,
 `messages`, `log`, `provider describe`, `version`) were removed in 0.8.0.
@@ -379,7 +374,8 @@ the `agent` binary and the release's plugins. It:
    release into a root-only temporary directory and verifies it.
 2. Treats a machine with `/var/lib/agent/version` or `/etc/agent/agents/main`
    as an upgrade, and refuses, before changing anything, one older than
-   0.4.1 (upgrade with the v0.4.1 `install.sh` first).
+   0.9.0. The v0.9.0 daemon migrates the old pool and inboxes. Installations
+   predating 0.4.1 must first upgrade to 0.4.1.
 3. Stops the service (runs finish first), installs the binary, keeping the
    previous one to restore if anything fails before the service starts, and
    creates `agent-provider` and the directories above.
@@ -398,7 +394,7 @@ The release workflow packages the installer, binaries for one architecture
 and a Git bundle of the release tag and its ancestors. Offline mode limits
 Git to local files and uses the usual binary and source checksums. Staging
 leaves `/var/lib/agent/restore` set to `pending`. The service waits for
-configured mounts. The daemon checks the guard before migration, creation
+configured mounts. The daemon checks the guard before creation
 or reclamation. Ordinary installations without a guard retain normal
 offline removal semantics.
 

@@ -138,32 +138,15 @@ var killPause = 100 * time.Millisecond
 const killTries = 50
 
 func (s *execSystem) PrepareHome(user, home string) error {
-	cred, err := s.lookup(user)
-	if err != nil {
-		return err
-	}
-	if cred == nil {
-		return fmt.Errorf("no such user %q", user)
-	}
-	if err := os.Mkdir(home, 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	if err := os.Lchown(home, int(cred.Uid), int(cred.Gid)); err != nil {
-		return err
-	}
-	// The parent is root-owned, so home cannot have been swapped for a link
-	// to somewhere else; check anyway before following it with chmod.
-	info, err := os.Lstat(home)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("%s is not a directory", home)
-	}
-	return os.Chmod(home, 0o750|fs.ModeSetgid)
+	return s.prepareDir(user, home, 0o750|fs.ModeSetgid)
 }
 
 func (s *execSystem) PrepareInbox(user, inbox string) error {
+	return s.prepareDir(user, inbox, 0o770|fs.ModeSticky)
+}
+
+// Only root controls the parent directory.
+func (s *execSystem) prepareDir(user, path string, mode os.FileMode) error {
 	cred, err := s.lookup(user)
 	if err != nil {
 		return err
@@ -171,22 +154,20 @@ func (s *execSystem) PrepareInbox(user, inbox string) error {
 	if cred == nil {
 		return fmt.Errorf("no such user %q", user)
 	}
-	// The parent directory is root's and nobody else creates entries in
-	// it, so the path cannot have been swapped for a link.
-	if err := os.Mkdir(inbox, 0o770|fs.ModeSticky); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.Mkdir(path, mode); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	info, err := os.Lstat(inbox)
+	info, err := os.Lstat(path)
 	if err != nil {
 		return err
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("%s is not a directory", inbox)
+		return fmt.Errorf("%s is not a directory", path)
 	}
-	if err := os.Lchown(inbox, int(cred.Uid), int(cred.Gid)); err != nil {
+	if err := os.Lchown(path, int(cred.Uid), int(cred.Gid)); err != nil {
 		return err
 	}
-	return os.Chmod(inbox, 0o770|fs.ModeSticky)
+	return os.Chmod(path, mode)
 }
 
 func (s *execSystem) ShareInbox(user, inbox string, uid int, grant bool) error {
@@ -200,7 +181,7 @@ func (s *execSystem) ShareInbox(user, inbox string, uid int, grant bool) error {
 	}
 	home := filepath.Dir(filepath.Dir(inbox)) // not entered: the command runs from /
 	result, err := shell.Run(context.Background(), command, shell.Options{
-		Dir: "/", Home: home, Env: shell.Env(home, user, credUID(cred)), User: cred, Timeout: 30 * time.Second,
+		Dir: "/", Env: shell.Env(home, user, credUID(cred)), User: cred, Timeout: 30 * time.Second,
 	})
 	if err != nil {
 		return err

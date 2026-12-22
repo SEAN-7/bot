@@ -26,8 +26,10 @@ free. The source and Git history are available offline.
 
 A newer release's `install.sh` upgrades in place, keeping agents' files,
 journals and credentials; a failed upgrade restores the previous binary.
-Installations older than 0.4.1 upgrade through the v0.4.1 `install.sh`
-first. Releases up to 0.5.2 keep `install.sh` at the repository root
+For versions before 0.9.0, run the v0.9.0 installer and let the daemon
+migrate all users and inboxes before upgrading further. Unversioned
+installations and versions before 0.4.1 need the v0.4.1 installer first.
+Releases up to 0.5.2 keep `install.sh` at the repository root
 (`.../vX.Y.Z/install.sh`), and releases up to 0.5.5 need a GitHub token, as
 their README says.
 
@@ -35,13 +37,13 @@ For a VM without public internet access, see [offline installation and VM
 replacement](bot/docs/manual.md#offline-installation-and-vm-replacement).
 Use `--stage` when preparing a replacement image to keep the daemon stopped.
 
-To add another provider later, install it from a file or a URL; `agent
-provider install` prompts for its settings. This release's plugins are
-`plugin-NAME-linux-ARCH` (`amd64` or `arm64`) on the release page, and any
-plugin that speaks [the protocol](bot/docs/plugins.md) works:
+To add a provider, download the matching `plugin-NAME-linux-ARCH` file
+(`amd64` or `arm64`) and verify its checksum against the release installer.
+Root can also install a trusted local plugin that speaks [the protocol](bot/docs/plugins.md).
+The command prompts for settings.
 
 ```bash
-sudo agent provider install openai-compatible "https://github.com/SEAN-7/bot/releases/download/v$(cat /var/lib/agent/version)/plugin-openai-compatible-linux-amd64"
+sudo agent provider install openai-compatible ./plugin-openai-compatible-linux-amd64
 ```
 
 For OpenAI Responses, install `openai` and supply `OPENAI_API_KEY` and

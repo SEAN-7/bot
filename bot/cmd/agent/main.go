@@ -81,7 +81,7 @@ func run(args []string, e env) error {
 		return errors.New("usage: agent identities export|restore")
 	case "provider":
 		if len(args) != 4 || args[1] != "install" {
-			return errors.New("usage: agent provider install NAME FILE|URL")
+			return errors.New("usage: agent provider install NAME FILE")
 		}
 		if !e.root() {
 			return errors.New("agent provider install needs root (sudo)")
@@ -104,23 +104,19 @@ func runner(l layout.Layout) (*plugin.Runner, error) {
 	return &plugin.Runner{PluginDir: l.Plugins(), CredDir: l.Credentials(), User: cred, Timeout: 2 * time.Minute, Stderr: os.Stderr}, nil
 }
 
-// install installs the plugin binary at source, a file or a URL, as name.
+// install installs the plugin binary from a local file as name.
 func install(ctx context.Context, l layout.Layout, name, source string) error {
 	r, err := runner(l)
 	if err != nil {
 		return err
 	}
-	err = cli.Install(ctx, name, source, cli.InstallOptions{
+	return cli.Install(ctx, name, source, cli.InstallOptions{
 		Layout:        l,
+		Output:        os.Stdout,
 		ProviderGroup: "agent-provider",
 		Prompt:        prompt,
 		Runner:        r,
 	})
-	if err == nil {
-		fmt.Println("Installed. Models:")
-		return cli.Describe(ctx, l, r, os.Stdout)
-	}
-	return err
 }
 
 // prompt asks on the terminal, even when stdin is a pipe (curl | sh).

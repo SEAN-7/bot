@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -203,17 +202,17 @@ func Latest(dir string) (string, bool, error) {
 	} else if err != nil {
 		return "", false, err
 	}
-	var names []string
+	var latest string
 	for _, e := range entries {
 		if e.Type().IsRegular() && IsRun(e.Name()) {
-			names = append(names, e.Name())
+			latest = e.Name()
 		}
 	}
-	if len(names) == 0 {
+	if latest == "" {
 		return "", false, nil
 	}
-	sort.Strings(names)
-	path := filepath.Join(dir, names[len(names)-1])
+
+	path := filepath.Join(dir, latest)
 	line, err := lastLine(path)
 	if err != nil {
 		return "", false, err

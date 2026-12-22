@@ -2,41 +2,32 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/SEAN-7/bot/internal/layout"
 	"github.com/SEAN-7/bot/internal/plugin"
 	"github.com/SEAN-7/bot/internal/proto"
 )
 
-// fetchLimit bounds a plugin binary fetched from a URL.
-const fetchLimit = 64 << 20
-
 type InstallOptions struct {
 	Layout        layout.Layout
+	Output        io.Writer
 	ProviderGroup string // group allowed to run plugins; "" leaves ownership alone
 	Prompt        func(proto.Setting) (string, error)
 	Runner        *plugin.Runner
 }
 
-// Install installs the plugin binary at source, a file path or an http(s)
-// URL, as name for the provider user, collects its settings into a
-// root-only credentials file and refreshes the provider cache. Root trusts
-// what it installs, as it trusts any package. Nothing is written if the
-// fetch fails.
+// Install copies a local plugin, collects its credentials and refreshes the catalogue.
 func Install(ctx context.Context, name, source string, o InstallOptions) error {
 	if !plugin.ValidName.MatchString(name) {
 		return fmt.Errorf("invalid plugin name %q", name)
 	}
-	data, err := fetch(ctx, source)
+	data, err := os.ReadFile(source)
 	if err != nil {
 		return err
 	}
@@ -77,35 +68,7 @@ func Install(ctx context.Context, name, source string, o InstallOptions) error {
 	if err := os.Rename(temp, credPath); err != nil {
 		return err
 	}
-	_, err = RefreshCache(ctx, o.Layout, o.Runner)
-	return err
-}
-
-// fetch reads the plugin binary from a path, or from an http(s) URL.
-func fetch(ctx context.Context, source string) ([]byte, error) {
-	if !strings.HasPrefix(source, "http://") && !strings.HasPrefix(source, "https://") {
-		return os.ReadFile(source)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("fetch %s: HTTP %d", source, resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, fetchLimit+1))
-	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", source, err)
-	}
-	if len(data) > fetchLimit {
-		return nil, errors.New("fetch " + source + ": larger than 64 MiB")
-	}
-	return data, nil
+	return refreshCache(ctx, o.Layout, o.Runner, o.Output)
 }
 
 // writePlugin installs the binary root-owned, executable by the provider

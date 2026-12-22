@@ -244,13 +244,6 @@ type imageSource struct {
 	Data      string `json:"data"`
 }
 
-type toolUseBlock struct {
-	Type  string         `json:"type"`
-	ID    string         `json:"id"`
-	Name  string         `json:"name"`
-	Input map[string]any `json:"input"`
-}
-
 type toolResultBlock struct {
 	Type      string `json:"type"`
 	ToolUseID string `json:"tool_use_id"`
@@ -329,7 +322,7 @@ func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.
 	}
 	body, err := buildRequest(req)
 	if err != nil {
-		return fail("%v", err)
+		return proto.CompleteResponse{Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: err.Error()}}
 	}
 	data, err := marshal(body)
 	if err != nil {
@@ -486,31 +479,22 @@ func buildMessages(in []proto.Message) ([]apiMessage, error) {
 					}}))
 			}
 		case "assistant":
-			if blocks, ok := opaqueBlocks(m.Opaque); ok {
-				if id := firstToolUseID(blocks); id != "" && m.CallID != "" {
-					toolIDs[m.CallID] = id
-				}
-				add("assistant", blocks...)
-				continue
-			}
 			var blocks []json.RawMessage
-			if m.Text != "" {
-				blocks = append(blocks, mustJSON(textBlock{Type: "text", Text: m.Text}))
+			if err := json.Unmarshal(m.Opaque, &blocks); err != nil || len(blocks) == 0 {
+				return nil, fmt.Errorf("message %d: missing or invalid Anthropic history", i)
 			}
 			if m.Command != nil {
-				input := map[string]any{"command": *m.Command}
-				if len(m.Wait) > 0 {
-					input["wait"] = m.Wait
+				id := firstToolUseID(blocks)
+				if id == "" || m.CallID == "" {
+					return nil, fmt.Errorf("message %d: missing tool use ID", i)
 				}
-				blocks = append(blocks, mustJSON(toolUseBlock{
-					Type: "tool_use", ID: m.CallID, Name: "sh", Input: input,
-				}))
+				toolIDs[m.CallID] = id
 			}
 			add("assistant", blocks...)
 		case "tool":
-			id := m.CallID
-			if mapped, ok := toolIDs[id]; ok {
-				id = mapped
+			id := toolIDs[m.CallID]
+			if id == "" {
+				return nil, fmt.Errorf("message %d: unmatched tool result", i)
 			}
 			add("user", mustJSON(toolResultBlock{Type: "tool_result", ToolUseID: id, Content: m.Content}))
 		default:
@@ -518,17 +502,6 @@ func buildMessages(in []proto.Message) ([]apiMessage, error) {
 		}
 	}
 	return out, nil
-}
-
-func opaqueBlocks(raw json.RawMessage) ([]json.RawMessage, bool) {
-	if len(raw) == 0 {
-		return nil, false
-	}
-	var blocks []json.RawMessage
-	if err := json.Unmarshal(raw, &blocks); err != nil || len(blocks) == 0 {
-		return nil, false
-	}
-	return blocks, true
 }
 
 func firstToolUseID(blocks []json.RawMessage) string {

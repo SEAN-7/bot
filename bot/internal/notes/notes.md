@@ -3,7 +3,11 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
-## 0.9.1
+## 0.10.0
+- Provider installation takes a local file. The Anthropic and OpenAI-compatible
+  plugins return `invalid_request` if required assistant history is missing.
+- Upgrades require a completed v0.9.0 or later installation. The daemon
+  no longer migrates legacy user pools or inboxes.
 - A journal write failure interrupts all agents. A command with no recorded
   result may already have run. Inbox files stay pending until their journal
   records and any image copies have been saved.

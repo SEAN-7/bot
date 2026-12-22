@@ -21,15 +21,11 @@ import (
 type Entry struct {
 	Name string `json:"name"`
 	Type string `json:"type"` // file, dir, symlink or other
-	Size int64  `json:"size"`
 	UID  int    `json:"uid"`
-	Mode uint32 `json:"mode"` // permission bits only
 	// Dev and Ino identify the file: a directory removed and created again
 	// at the same path is a different one.
 	Dev uint64 `json:"dev"`
 	Ino uint64 `json:"ino"`
-	// Target is a symlink's target, from stat only.
-	Target string `json:"target,omitempty"`
 }
 
 type request struct {
@@ -140,11 +136,6 @@ func handle(req request) (response, error) {
 			return response{}, err
 		}
 		e := entry(info)
-		if e.Type == "symlink" {
-			if e.Target, err = os.Readlink(req.Path); err != nil {
-				return response{}, err
-			}
-		}
 		return response{Entry: &e}, nil
 	}
 	return response{}, errors.New("unknown operation " + req.Op)
@@ -160,7 +151,7 @@ func entry(info fs.FileInfo) Entry {
 	case info.Mode()&fs.ModeSymlink != 0:
 		kind = "symlink"
 	}
-	e := Entry{Name: info.Name(), Type: kind, Size: info.Size(), Mode: uint32(info.Mode().Perm())}
+	e := Entry{Name: info.Name(), Type: kind}
 	e.UID = owner(info)
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
 		e.Dev, e.Ino = uint64(st.Dev), uint64(st.Ino)

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -66,21 +65,18 @@ func (a *agent) writeInbox(name string, data []byte) error {
 	return err
 }
 
-// pending lists the inbox files that wake the agent: regular, not
-// dot-prefixed, by name.
-func (a *agent) pending() ([]string, error) {
+// pending reports whether a non-dot file wakes the agent.
+func (a *agent) pending() bool {
 	entries, err := a.fs.List(a.inbox)
 	if err != nil {
-		return nil, err
+		return false
 	}
-	var names []string
 	for _, e := range entries {
 		if e.Type == "file" && !strings.HasPrefix(e.Name, ".") {
-			names = append(names, e.Name)
+			return true
 		}
 	}
-	sort.Strings(names)
-	return names, nil
+	return false
 }
 
 // deliverable lists the inbox files a run collects: every regular file, a
@@ -97,7 +93,6 @@ func (a *agent) deliverable() ([]fsio.Entry, error) {
 			files = append(files, e)
 		}
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 	return files, nil
 }
 

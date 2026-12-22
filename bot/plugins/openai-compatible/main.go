@@ -180,7 +180,7 @@ func fail(format string, args ...any) proto.CompleteResponse {
 func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
 	body, err := buildRequest(req)
 	if err != nil {
-		return fail("%v", err)
+		return proto.CompleteResponse{Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: err.Error()}}
 	}
 	base := strings.TrimRight(h.getenv("OPENAI_BASE_URL"), "/")
 	if base == "" {
@@ -288,42 +288,15 @@ func buildRequest(req proto.CompleteRequest) ([]byte, error) {
 	return json.Marshal(body)
 }
 
-func commandArguments(command string, wait json.RawMessage) string {
-	v := map[string]any{"command": command}
-	if len(wait) > 0 {
-		v["wait"] = wait
-	}
-	args, _ := json.Marshal(v)
-	return string(args)
-}
-
 // assistantMessage rebuilds an assistant turn. A stored provider message
 // (opaque) is replayed with every field intact, so provider-specific fields
 // such as reasoning_content survive. Only tool_calls is adjusted: the daemon
 // assigns its own call_id and answers it in the next tool message, so the
 // replayed call must carry that id, and only the call that was run is kept.
 func assistantMessage(m proto.Message) (any, error) {
-	if len(m.Opaque) == 0 {
-		msg := map[string]any{"role": "assistant", "content": m.Text}
-		if m.Command != nil {
-			if m.Text == "" {
-				msg["content"] = nil
-			}
-			msg["tool_calls"] = []any{map[string]any{
-				"id":   m.CallID,
-				"type": "function",
-				"function": map[string]any{
-					"name":      "sh",
-					"arguments": commandArguments(*m.Command, m.Wait),
-				},
-			}}
-		}
-		return msg, nil
-	}
-
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(m.Opaque, &fields); err != nil {
-		return nil, fmt.Errorf("opaque is not a JSON object: %v", err)
+	if err := json.Unmarshal(m.Opaque, &fields); err != nil || len(fields) == 0 {
+		return nil, fmt.Errorf("missing or invalid Chat Completions history")
 	}
 	if m.Command == nil {
 		if _, ok := fields["tool_calls"]; !ok {
@@ -338,12 +311,8 @@ func assistantMessage(m proto.Message) (any, error) {
 			return nil, fmt.Errorf("opaque tool_calls: %v", err)
 		}
 	}
-	if len(calls) == 0 {
-		// Not a reply this plugin produced; describe the call from the message.
-		calls = []map[string]json.RawMessage{{
-			"type":     json.RawMessage(`"function"`),
-			"function": mustJSON(map[string]string{"name": "sh", "arguments": commandArguments(*m.Command, m.Wait)}),
-		}}
+	if len(calls) == 0 || len(calls[0]["function"]) == 0 || m.CallID == "" {
+		return nil, fmt.Errorf("missing tool call in Chat Completions history")
 	}
 	call := calls[0]
 	call["id"] = mustJSON(m.CallID)

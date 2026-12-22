@@ -196,7 +196,7 @@ func (d *daemon) runAs(user, command string) error {
 	}
 	home := d.cfg.Home(user)
 	result, err := shell.Run(context.Background(), command, shell.Options{
-		Dir: "/", Home: home, Env: shell.Env(home, user, credUID(cred)), User: cred, Timeout: 2 * time.Minute,
+		Dir: "/", Env: shell.Env(home, user, credUID(cred)), User: cred, Timeout: 2 * time.Minute,
 	})
 	if err != nil {
 		return err
