@@ -88,6 +88,8 @@ Sources live in `plugins/<name>/` in the repository and each release
 publishes them as `plugin-<name>-linux-<arch>`:
 
 - **anthropic**: Messages API, `ANTHROPIC_API_KEY`.
+- **openai**: OpenAI Responses with stateless reasoning replay,
+  `OPENAI_API_KEY` and `OPENAI_MODELS`.
 - **openai-compatible**: Chat Completions with function calling, for
   OpenAI, vLLM, Ollama, OpenRouter, llama.cpp and others.
 - **replay**: scripted replies, for tests.

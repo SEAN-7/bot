@@ -75,10 +75,10 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/SEAN-7/bot/internal/proto"
+	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
 )
 
 const defaultBaseURL = "https://api.openai.com/v1"
@@ -121,45 +121,13 @@ const caching = "Prompt caching: this plugin sends no cache markers. Each call i
 
 func (h handler) Describe() proto.DescribeResponse {
 	d := proto.DescribeResponse{Settings: settings, Models: []proto.Model{}, Caching: caching}
-	models, err := parseModels(h.getenv("OPENAI_MODELS"))
+	models, err := openaiopts.Models(h.getenv("OPENAI_MODELS"), modelOptions())
 	if err != nil {
 		d.Error = &proto.Error{Message: err.Error()}
 		return d
 	}
 	d.Models = models
 	return d
-}
-
-func parseModels(s string) ([]proto.Model, error) {
-	models := []proto.Model{}
-	if strings.TrimSpace(s) == "" {
-		return models, nil
-	}
-	seen := map[string]bool{}
-	for _, pair := range strings.Split(s, ",") {
-		pair = strings.TrimSpace(pair)
-		if pair == "" {
-			continue
-		}
-		id, size, sized := strings.Cut(pair, "=")
-		id, size = strings.TrimSpace(id), strings.TrimSpace(size)
-		if id == "" {
-			return nil, fmt.Errorf("OPENAI_MODELS: %q has no model id", pair)
-		}
-		n := 0
-		if sized {
-			var err error
-			if n, err = strconv.Atoi(size); err != nil || n <= 0 {
-				return nil, fmt.Errorf("OPENAI_MODELS: context_tokens for %q must be a positive integer, got %q", id, size)
-			}
-		}
-		if seen[id] {
-			return nil, fmt.Errorf("OPENAI_MODELS: model %q listed twice", id)
-		}
-		seen[id] = true
-		models = append(models, proto.Model{ID: id, ContextTokens: n, Options: modelOptions()})
-	}
-	return models, nil
 }
 
 // Wire types.

@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/SEAN-7/bot/vX.Y.Z/bot/install.sh | 
 ```
 
 The installer verifies every download against pinned checksums, asks for a
-provider plugin (anthropic or openai-compatible), its credentials and a
+provider plugin (anthropic, openai or openai-compatible), its credentials and a
 model, starts the service and creates the main agent, `main`, which the
 daemon gives a Unix user of its own (`agent-1`). No agent gets sudo.
 
@@ -39,6 +39,12 @@ plugin that speaks [the protocol](bot/docs/plugins.md) works:
 ```bash
 sudo agent provider install openai-compatible "https://github.com/SEAN-7/bot/releases/download/v$(cat /var/lib/agent/version)/plugin-openai-compatible-linux-amd64"
 ```
+
+For OpenAI Responses, install `openai` and supply `OPENAI_API_KEY` and
+`OPENAI_MODELS` (comma-separated model IDs, optionally `id=context_tokens`).
+Choose models with function calling. The plugin carries encrypted reasoning
+between commands within a run. Existing `openai-compatible` installations
+continue to use Chat Completions.
 
 ## Set a spend limit first
 

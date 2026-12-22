@@ -322,6 +322,11 @@ or a URL.
   options, taken from the current Anthropic documentation. Its `caching`
   text gives the 5-minute lifetime, the read and write multipliers and each
   model's minimum cacheable prompt, from the current documentation.
+- **openai**: [Responses](https://developers.openai.com/api/docs/guides/reasoning)
+  with `store: false`. System segments become instructions. The plugin
+  replays all output items in order through `opaque`, including encrypted
+  reasoning, and pairs each shell result with the provider’s function
+  call ID. Cached tokens are subtracted from input and counted separately.
 - **openai-compatible**: Chat Completions with function calling.
   `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODELS` (model ids, each
   optionally `id=context_tokens`). The system segments are joined by blank
