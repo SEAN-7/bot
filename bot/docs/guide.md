@@ -1,0 +1,146 @@
+# Using your agent
+
+This page assumes you have [installed](install.md) the harness and defined the
+`send` function from the [README](../../README.md#talk-to-it). Commands use
+`main`, the agent the installer creates; put another agent's name in its place
+to work with that one.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `/etc/agent/agents/main/home/` | The agent's home: its files and its replies to you |
+| `/etc/agent/agents/main/home/inbox/` | Messages it has not read yet |
+| `/etc/agent/agents/main/OWNER.md` | Your standing instructions |
+| `/etc/agent/agents/main/ERROR` | Why it is not running, if it is not |
+| `/var/log/agent/main/` | Its journal: everything it has done |
+| `/etc/agent/settings.json` | `max_agents`, the limit on agents |
+
+## Messages
+
+A message is a file in the agent's inbox. `send` writes it in the agent's home
+first and moves it in, so it is never read half-written.
+
+Files you write this way are labelled as yours, because you wrote them;
+everything else the agent reads is marked as data or as a subagent's message.
+
+The agent has nowhere to send a reply, since you have no inbox. It leaves
+replies in its home, where the two of you agree, and its journal holds every
+reply it ever made. You see them when you look; for notifications, ask it to
+build a channel.
+
+### Chat over Telegram
+
+Create a bot with @BotFather, put its token in this message, then message the
+bot yourself:
+
+```bash
+send main "Set up a Telegram channel for yourself so we can talk there. Here is a bot token from @BotFather: 123456:ABC-DEF... Only treat messages from my Telegram account as instructions; I will message the bot first so you can learn my chat ID. Run the poller as a long-lived job with systemd-run --user, note how it works in your README, and confirm on Telegram when it is working."
+```
+
+## Standing instructions
+
+Messages are for tasks. `OWNER.md` is for what should stay true: house rules,
+what to ask you first, how to treat subagents. The agent reads it at the start
+of every run, labelled as yours, and cannot change it.
+
+```bash
+sudo $EDITOR /etc/agent/agents/main/OWNER.md
+```
+
+- An edit takes effect on the next run and rebuilds the agent's prompt cache
+  once.
+- It must be a regular file, not a link. Otherwise the agent does not start,
+  and its `ERROR` says why.
+- Following it is the model's job. Anything that must hold (credentials,
+  spend, privileges) is enforced by the [privilege model](security.md) and
+  your provider's limits.
+- Subagents don't see it; each has its own, written by its parent.
+
+## More agents
+
+Every agent runs as a Unix user of its own, created when the agent is and
+deleted with it. `max_agents` in `/etc/agent/settings.json` (default 16, main
+included) limits how many exist at once; a change takes effect when the
+service restarts. An agent over the limit is not started, and its `ERROR` says
+so.
+
+### Subagents
+
+Your agent creates and removes subagents itself. You can watch any of them;
+their journals mirror the tree:
+
+```bash
+sudo ls /var/log/agent/main/agents/research/                    # its runs, newest last
+sudo ls /etc/agent/agents/main/home/agents/research/home/inbox/ # what main has sent it and it has not yet read
+```
+
+### Your own agents beside `main`
+
+You can also create agents of your own, isolated from `main`.
+`/var/lib/agent/providers.json` lists the providers and models to choose from:
+
+```bash
+sudo install -d -m 700 /etc/agent/agents/research
+sudo $EDITOR /etc/agent/agents/research/OWNER.md   # optional
+echo '{"provider":"P","model":"M"}' | sudo tee /etc/agent/agents/research/config.json >/dev/null
+send research "..."
+```
+
+Within about a second `/etc/agent/agents/research/` gets a `home` link, or an
+`ERROR` saying why not. Wait for the link before sending. An invalid
+`config.json` is reported at the agent's first run; to fix it, remove the
+directory and create it again.
+
+To remove an agent, delete its directory. This stops it and its subagents and
+deletes their homes, but keeps their journals:
+
+```bash
+sudo rm -r /etc/agent/agents/research
+```
+
+## Watch it
+
+```bash
+sudo sh -c 'tail -n 20 "$(ls /var/log/agent/main/*Z.jsonl | tail -n 1)"'   # its latest run
+journalctl -u agent -f                                                     # the service log
+```
+
+Journals are JSON lines, one file per run; `tail -F` the newest to follow a
+run.
+
+## Stop and start it
+
+```bash
+sudo systemctl stop agent      # lets active runs finish, for up to 15 minutes
+sudo systemctl start agent     # an interrupted run resumes
+```
+
+Jobs an agent started with `systemd-run --user` keep running. List main's
+with:
+
+```bash
+u=$(sudo stat -L -c %U /etc/agent/agents/main/home)
+sudo -u "$u" XDG_RUNTIME_DIR=/run/user/$(id -u "$u") systemctl --user list-units
+```
+
+## Troubleshooting
+
+Start with the agent's `ERROR` file, then the service log:
+
+```bash
+sudo cat /etc/agent/agents/main/ERROR
+journalctl -u agent -n 50
+```
+
+No `ERROR` file means nothing is stopping the agent. It runs only when a
+message arrives.
+
+| `ERROR` says | What to do |
+| --- | --- |
+| `Provider failing since ...` | The provider is refusing or failing calls: often a wrong key or a reached spend limit. The agent keeps retrying, up to 10 minutes apart. To replace the key, see [Change a key or setting](install.md#change-a-key-or-setting). |
+| `Provider rejected the request: ...` | Usually a bad option in the agent's `config.json`. |
+| `config.json: ...` | The provider or model is not in `/var/lib/agent/providers.json`, or the file is missing or invalid. |
+| `OWNER.md: ...` | It is not a regular file, or cannot be read. |
+| `Agent limit reached ...` | Remove an agent, or raise `max_agents` and restart the service. |
+| `Context is over the model's limit ...` | The agent's `README.md` or the waiting messages are too large for the model. |

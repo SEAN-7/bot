@@ -23,8 +23,12 @@ when changing the site).
 - Record agent-facing changes in `internal/notes/notes.md` under the release's
   version (facts, not instructions). Agents can read the notes at
   `~/source/bot/internal/notes/notes.md`.
-- Keep the guide in `docs/manual.md` and the implementation details in
-  `docs/spec.md`. Agents can read both in the shared release checkout.
+- Docs, one home per subject: `../README.md` is the quick start and index;
+  `docs/install.md`, `docs/guide.md` and `docs/security.md` are for the
+  human who runs it; `docs/manual.md` is for agents; `docs/spec.md` holds
+  the implementation details. Agents can read them all in the shared release
+  checkout. Keep the README's "Talk to it" heading: installers link to it.
+- Plans in `docs/plans/` are history. Don't update them for later changes.
 - Releases: run `scripts/release.sh X.Y.Z` and merge the updated
   `install.sh` through a PR, then tag the merge commit `vX.Y.Z` and push
   the tag.
