@@ -148,7 +148,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 	}
 	messages := []proto.Message{{Role: "user", Content: encodeRecords(records), Images: shown}}
 	for n := 1; ; n++ {
-		resp, err := a.complete(ctx, cfg, system, messages)
+		resp, err := a.complete(ctx, j, cfg, system, messages)
 		if plugin.IsContextOverflow(err) {
 			if n == 1 {
 				a.reportError(fmt.Sprintf(MsgOverflowGuardFmt, err))
@@ -200,35 +200,35 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 	}
 }
 
-// complete calls the provider with the same request until it succeeds.
-func (a *agent) complete(ctx context.Context, cfg plugin.Config, system []proto.Segment, messages []proto.Message) (proto.CompleteResponse, error) {
+// complete journals each failed attempt before retrying the same request
+// with backoff or returning a terminal error.
+func (a *agent) complete(ctx context.Context, j recorder, cfg plugin.Config, system []proto.Segment, messages []proto.Message) (proto.CompleteResponse, error) {
 	req := proto.CompleteRequest{Model: cfg.Model, Options: cfg.Options, System: system, Tools: []proto.Tool{proto.ShTool()}, Messages: messages}
-	var resp proto.CompleteResponse
-	err := a.retry(ctx, func() error {
-		var err error
-		resp, err = a.d.runner.Complete(ctx, cfg.Provider, req)
-		return err
-	})
-	return resp, err
-}
-
-// retry runs call until it succeeds, fails in a way a retry cannot fix, or
-// the agent is stopped, with delays doubling from RetryBase to RetryMax.
-// Persistent provider failures are reported in ERROR and the log, never the
-// inbox.
-func (a *agent) retry(ctx context.Context, call func() error) error {
 	delay := a.d.cfg.RetryBase
 	var since time.Time
 	for failures := 0; ; failures++ {
-		err := call()
+		resp, err := a.d.runner.Complete(ctx, cfg.Provider, req)
+		if err != nil {
+			// Runner failures can include privileged paths or malformed plugin output.
+			kind, message := "plugin_error", "Provider plugin call failed"
+			if e, ok := err.(*plugin.ProviderError); ok {
+				kind, message = e.Kind, e.Message
+				if kind == "" {
+					kind = "retryable"
+				}
+			}
+			if writeErr := j.Record("provider_error", map[string]any{"kind": kind, "message": message}); writeErr != nil {
+				a.logf("journal provider error: %v", writeErr)
+			}
+		}
 		if err == nil || plugin.IsContextOverflow(err) || plugin.IsInvalidRequest(err) {
 			if failures >= a.d.cfg.ErrorAfter {
 				a.clearError()
 			}
-			return err
+			return resp, err
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return resp, ctx.Err()
 		}
 		if failures == 0 {
 			since = time.Now().UTC()
@@ -239,7 +239,7 @@ func (a *agent) retry(ctx context.Context, call func() error) error {
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return resp, ctx.Err()
 		case <-time.After(delay):
 		}
 		delay = min(delay*2, a.d.cfg.RetryMax)

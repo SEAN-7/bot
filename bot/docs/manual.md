@@ -263,6 +263,12 @@ this precedence; it does not enforce it.
   `usage`: `input_tokens`, `output_tokens`, `cache_read_tokens`,
   `cache_write_tokens`), `result` (exactly what the model got), `note` and
   `end` (with `reason`: `done`, `context`, `removed` and others).
+- Each failed model call, including each failed retry, adds a
+  `provider_error` record with UTC timestamp `t`, `kind` and `message`.
+  The kind comes from the plugin and defaults to `retryable`. A message
+  containing a configured setting value is replaced with `[redacted]`.
+  If the harness cannot run the plugin or read its response, the kind is
+  `plugin_error` and the message is "Provider plugin call failed".
 - The directory also holds a copy of each shown image as
   `<run>-<n>.<ext>`, which are not runs. A subagent's journal directory is
   inside yours.

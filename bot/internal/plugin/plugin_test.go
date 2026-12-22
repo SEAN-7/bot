@@ -158,3 +158,21 @@ func TestImageTypes(t *testing.T) {
 		t.Errorf("missing: got %v", got)
 	}
 }
+
+func TestCompletionErrorWithCredentials(t *testing.T) {
+	r := runner(t, `{"error":"bad token secret-value","error_kind":"invalid_request"}`, `{"error":"failed","error_kind":"secret-value"}`)
+	path := filepath.Join(r.CredDir, "replay.env")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, "KEY=secret-value\n"...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		resp, err := r.Complete(context.Background(), "replay", proto.CompleteRequest{Model: "replay-1"})
+		if err == nil || strings.Contains(err.Error()+resp.Error.Kind, "secret-value") || IsInvalidRequest(err) != (i == 0) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}

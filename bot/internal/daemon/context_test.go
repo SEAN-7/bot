@@ -36,7 +36,9 @@ func TestFirstCallGuard(t *testing.T) {
 	h := newHarness(t, overflow)
 	h.start()
 	h.drop(h.mainHome, "go.md", "go")
-	if end := lastEnd(h.waitEnds(h.mainID, 1)); end != "context-guard" {
+	records := h.waitEnds(h.mainID, 1)
+	checkProviderErrors(t, records, 1, "context_overflow", "prompt is too long")
+	if end := lastEnd(records); end != "context-guard" {
 		t.Fatalf("end %s", end)
 	}
 	errorFile := filepath.Join(h.mainCtrl, "ERROR")
@@ -61,7 +63,9 @@ func TestProviderRetry(t *testing.T) {
 	h := newHarness(t, `{"error":"rate limited"}`, `{"error":"rate limited"}`, `{"error":"rate limited"}`, step("echo ok", 10), done())
 	h.start()
 	h.drop(h.mainHome, "go.md", "go")
-	if end := lastEnd(h.waitEnds(h.mainID, 1)); end != "done" {
+	records := h.waitEnds(h.mainID, 1)
+	checkProviderErrors(t, records, 3, "retryable", "rate limited")
+	if end := lastEnd(records); end != "done" {
 		t.Fatalf("end %s", end)
 	}
 	if !strings.Contains(h.logs.String(), "Provider failing since") || !strings.Contains(h.logs.String(), "rate limited") {
@@ -97,7 +101,9 @@ func TestOverflowMidRunResets(t *testing.T) {
 	h := newHarness(t, step("true", 100), overflow, done())
 	h.start()
 	h.drop(h.mainHome, "go.md", "go")
-	if end := lastEnd(h.waitEnds(h.mainID, 1)); end != "context" {
+	records := h.waitEnds(h.mainID, 1)
+	checkProviderErrors(t, records, 1, "context_overflow", "prompt is too long")
+	if end := lastEnd(records); end != "context" {
 		t.Fatalf("end %s", end)
 	}
 	found := false
@@ -129,7 +135,9 @@ func TestInvalidRequestEndsRun(t *testing.T) {
 	h := newHarness(t, `{"error":"bad option","error_kind":"invalid_request"}`, done())
 	h.start()
 	h.drop(h.mainHome, "go.md", "go")
-	if end := lastEnd(h.waitEnds(h.mainID, 1)); end != "invalid" {
+	records := h.waitEnds(h.mainID, 1)
+	checkProviderErrors(t, records, 1, "invalid_request", "bad option")
+	if end := lastEnd(records); end != "invalid" {
 		t.Fatalf("run ended %q", end)
 	}
 	errorFile := filepath.Join(h.mainCtrl, "ERROR")
@@ -161,6 +169,9 @@ func TestGateDoesNotRunPlugin(t *testing.T) {
 		runs := h.runs(h.mainID)
 		return len(runs) > 0 && len(readRecords(runs[0])) > 0 && readRecords(runs[0])[0]["type"] == "start"
 	})
+	path := h.runs(h.mainID)[0]
+	waitFor(t, "plugin failure", func() bool { return fileContains(path, "provider_error") })
+	checkProviderErrors(t, readRecords(path)[:3], 1, "plugin_error", "Provider plugin call failed")
 	if fileContains(filepath.Join(h.mainCtrl, "ERROR"), MsgConfigPrefix) {
 		t.Fatal("a missing plugin binary was reported as a config error")
 	}
@@ -201,5 +212,22 @@ func TestDelayedNoteStartsNextRun(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the delayed note did not start a new run")
+	}
+}
+
+func checkProviderErrors(t *testing.T, records []map[string]any, want int, kind, message string) {
+	t.Helper()
+	count := 0
+	for _, r := range records {
+		if r["type"] != "provider_error" {
+			continue
+		}
+		count++
+		if r["kind"] != kind || r["message"] != message || r["t"] == nil {
+			t.Fatalf("unexpected provider error: %v", r)
+		}
+	}
+	if count != want {
+		t.Fatalf("got %d provider errors, want %d", count, want)
 	}
 }

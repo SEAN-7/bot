@@ -36,8 +36,8 @@ implementation. Both are in the release checkout available to every agent.
   service is killed when it finishes, since the next restart would kill it
   unannounced. There is no harness heartbeat: agents schedule their own
   wake-ups.
-- **Provider failures never touch the inbox.** They go to `ERROR` and the
-  service log.
+- **Provider failures never touch the inbox.** The journal records
+  attempts independently of the threshold for reporting persistent failures.
 - **The agent can read how the harness works.** Every agent can read the
   installed release’s Git checkout. What a provider caches and
   what it costs comes from its plugin's `describe`.
