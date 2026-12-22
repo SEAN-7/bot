@@ -34,8 +34,9 @@ The harness provides a few guarantees; the agent provides all policy.
   journals.
 - All daemon file access inside agent homes happens with an agent's
   privileges, so a planted symlink reaches nothing that agent couldn't.
-- Every model message and command result is journaled; an interrupted run,
-  and a harness upgrade, are reported to the agent at its next run.
+- Each run’s journal records the harness version, model messages and command
+  results. Agents can discover upgrades by comparing versions across runs.
+- After an interruption, the agent receives a note at its next run.
 - Context resets and interruptions lose nothing that is on disk.
 
 ## What the agent decides
