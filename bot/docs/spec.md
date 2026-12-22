@@ -368,7 +368,7 @@ ordinary file of its own, which the harness neither reads nor writes.
 curl -fsSL https://raw.githubusercontent.com/SEAN-7/bot/vX.Y.Z/bot/install.sh | sudo sh
 ```
 
-`install.sh` takes no options and pins its version and the checksums of
+`install.sh` pins its version and the checksums of
 the `agent` binary and the release's plugins. It:
 1. Installs Git and `acl` if missing, downloads the binary from the
    release into a root-only temporary directory and verifies it.
@@ -386,6 +386,33 @@ the `agent` binary and the release's plugins. It:
 5. Installs and starts the service, then writes `/var/lib/agent/version`.
 6. Fresh install: creates `/etc/agent/agents/main` (0700) and writes its
    `config.json`, saying how to retry if that fails; the daemon admits it.
+
+### Offline releases and identity transfer
+
+The release workflow packages the installer, binaries for one architecture
+and a Git bundle of the release tag and its ancestors. Offline mode limits
+Git to local files and uses the usual binary and source checksums. Staging
+leaves `/var/lib/agent/restore` set to `pending`. The service waits for
+configured mounts. The daemon checks the guard before migration, creation
+or reclamation. Ordinary installations without a guard retain normal
+offline removal semantics.
+
+The daemon and root's `identities` commands take the same exclusive lock
+on the credentials directory. Export requires a nonempty, settled tree.
+The JSON inventory contains a volume identifier and accounts in name order
+with `Name`, `ID`, `UID` and `GID`. Export writes a matching `.agent-volume`
+in each root control, inbox and log tree. The volume identifier binds a
+set of directories, not individual files or their contents.
+
+Restore accepts only a pending image with unused account names and IDs.
+UIDs and GIDs must be in 1000–60000. Restore checks parent links, ownership
+and required directories, using numeric credentials for helpers before
+creating users. It checks the resulting account list before replacing the
+pending guard with the volume identifier. Each subsequent start checks
+the volume markers and current passwd mappings. Keep the guard on the
+image. A missing control directory on a guarded restart blocks startup.
+Remove agents while the daemon is running. Admission rebuilds memberships,
+inbox grants and lingering. See the [operator procedure](manual.md#offline-installation-and-vm-replacement).
 
 **Releases** are reproducible (`CGO_ENABLED=0`, `-trimpath`, empty build ID,
 toolchain pinned in `go.mod`). `scripts/release.sh` builds everything and

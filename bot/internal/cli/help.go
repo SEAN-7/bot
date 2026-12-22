@@ -5,6 +5,7 @@ package cli
 const Usage = `Usage:
   agent provider install NAME SOURCE  install provider plugin NAME from SOURCE, a file
                                       or an http(s) URL (root)
+  agent identities export|restore     export to stdout or restore from stdin (root, stopped)
   agent help                          this text
   agent daemon                        run the service (root only)
 

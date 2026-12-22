@@ -48,6 +48,7 @@ func TestRunDispatch(t *testing.T) {
 		{"no arguments", 1000, nil, "", "Usage:"},
 		{"help", 1000, []string{"help"}, "", "/var/lib/agent/source/bot/docs/manual.md"},
 		{"unknown command", 1000, []string{"bogus"}, `unknown command "bogus"`, ""},
+		{"restore as an agent", 1000, []string{"identities", "restore"}, "must run as root", ""},
 		{"daemon as an agent", 1000, []string{"daemon"}, "must run as root", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

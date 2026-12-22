@@ -105,6 +105,9 @@ type daemon struct {
 
 func Run(ctx context.Context, cfg Config) error {
 	syscall.Umask(0o022)
+	if err := cfg.checkRestore(); err != nil {
+		return fmt.Errorf("restore check: %w", err)
+	}
 	d := &daemon{cfg: cfg, agents: map[string]*agent{}, heldBack: map[string]string{}, admitErrs: map[string]string{}, reclaimErrs: map[string]string{}, stop: ctx}
 	settings, err := layout.LoadSettings(cfg.SettingsFile())
 	if err != nil {
