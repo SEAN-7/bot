@@ -9,5 +9,5 @@ const Usage = `Usage:
   agent daemon                        run the service (root only)
 
 Messages, subagents, journals, providers and the version are files,
-described in /var/lib/agent/manual/manual.md.
+described in /var/lib/agent/source/bot/docs/manual.md.
 `

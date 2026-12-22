@@ -42,7 +42,7 @@ The harness provides a few guarantees; the agent provides all policy.
 
 Memory, its model, scheduling, messaging, tools, subagents, when to stop
 and how to work: all of it is files and scripts the agent writes for itself.
-Its README starts nearly empty; how the harness works is in its manual.
+Its README starts nearly empty; the harness source and history are readable locally.
 
 ## How to judge a change
 

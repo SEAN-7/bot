@@ -34,11 +34,16 @@ for p in $PLUGINS; do
 done
 for a in $ARCHES; do build ./cmd/agent "$a" "dist/agent-linux-$a"; done
 
+# Pin the release tree without making the installer's checksums circular.
+git -C .. ls-tree -r HEAD | sed '/	bot\/install\.sh$/d' >"$tmp/tree"
+sed '/^# BEGIN CHECKSUMS$/,/^# END CHECKSUMS$/d' install.sh >>"$tmp/tree"
+
 # The checksum block pins the agent binary and the release's own plugins;
 # a plugin's name has its hyphens as underscores in the variable name.
 {
 	echo "# BEGIN CHECKSUMS"
 	echo "VERSION=$VERSION"
+	echo "SHA_source=$(sum "$tmp/tree")"
 	for a in $ARCHES; do echo "SHA_agent_linux_$a=$(sum "dist/agent-linux-$a")"; done
 	for p in $PLUGINS; do
 		for a in $ARCHES; do echo "SHA_plugin_$(printf %s "$p" | tr - _)_linux_$a=$(sum "dist/plugin-$p-linux-$a")"; done

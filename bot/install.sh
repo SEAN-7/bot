@@ -18,11 +18,32 @@ SHA_plugin_replay_linux_arm64=d0edf3895d2d8552b59abf10ed7e19b29a7895dc949fa822ad
 # END CHECKSUMS
 
 ROLLBACK=no
+source_dir=/var/lib/agent/source
+stage=
+
+# Clone just the release's history, with no installer credentials or local
+# objects. The release script pins the tree apart from its own checksum block.
+checkout_source() (
+	umask 022
+	git clone -q --single-branch --branch "v$VERSION" --no-checkout "$1" "$2"
+	cd "$2"
+	git ls-tree -r HEAD | sed '/	bot\/install\.sh$/d' >"$tmp/tree"
+	git show HEAD:bot/install.sh >"$tmp/installer"
+	sed '/^# BEGIN CHECKSUMS$/,/^# END CHECKSUMS$/d' "$tmp/installer" >>"$tmp/tree"
+	[ "$(sha256sum "$tmp/tree" | cut -d' ' -f1)" = "$SHA_source" ] || { echo "source checksum mismatch" >&2; exit 1; }
+	git checkout -q --detach HEAD
+	git remote remove origin
+)
 
 # finish cleans up, and restores the previous binary and service if an
 # upgrade failed after it was stopped.
 finish() {
 	status=$?
+	if [ "$status" != 0 ] && [ "$ROLLBACK" = yes ] && [ -n "$stage" ] && [ -d "$stage/previous" ]; then
+		if [ -d "$source_dir" ]; then mv "$source_dir" "$stage/failed"; fi
+		mv "$stage/previous" "$source_dir"
+	fi
+	if [ -n "$stage" ]; then rm -rf "$stage"; fi
 	if [ "$status" != 0 ] && [ "$ROLLBACK" = yes ] && [ -x /usr/local/bin/agent.prev ]; then
 		mv /usr/local/bin/agent.prev /usr/local/bin/agent
 		systemctl start agent 2>/dev/null || true
@@ -48,6 +69,7 @@ main() {
 
 	[ "$(id -u)" = 0 ] || die "run as root (sudo)"
 	[ "$VERSION" != dev ] || die "this install.sh is not from a release; use the one at a release tag"
+	[ -n "${SHA_source:-}" ] || die "use install.sh at a release tag"
 	for tool in curl sha256sum useradd gpasswd pkill pgrep systemctl loginctl crontab; do
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
@@ -76,6 +98,10 @@ main() {
 			DEBIAN_FRONTEND=noninteractive apt-get install -y acl >/dev/null || true
 		fi
 		command -v setfacl >/dev/null 2>&1 || die "setfacl is missing and could not be installed; install the acl package, without which no subagent can be admitted"
+	fi
+
+	if ! command -v git >/dev/null 2>&1; then
+		DEBIAN_FRONTEND=noninteractive apt-get install -y git || die "install Git first"
 	fi
 
 	case $(uname -m) in
@@ -109,6 +135,13 @@ main() {
 	eval "want=\$SHA_agent_linux_$ARCH"
 	got=$(sha256sum "$tmp/agent" | cut -d' ' -f1)
 	[ "$got" = "$want" ] || die "checksum mismatch for agent-linux-$ARCH: got $got, want $want"
+
+	install -d -m 755 -o root -g root /var/lib/agent
+	stage=$(mktemp -d /var/lib/agent/.source.XXXXXX)
+	checkout_source "https://github.com/$REPO.git" "$stage/new"
+	# Git otherwise refuses to inspect a repository owned by another user.
+	git config --system --get-all safe.directory | grep -Fxq "$source_dir" ||
+		git config --system --add safe.directory "$source_dir"
 
 	# The release installed now is the one to restore if this run fails.
 	if [ -x /usr/local/bin/agent ]; then
@@ -189,8 +222,11 @@ UNIT
 	# A daemon that failed to start before this run may have hit systemd's
 	# start limit.
 	systemctl reset-failed agent 2>/dev/null || true
+	if [ -d "$source_dir" ]; then mv "$source_dir" "$stage/previous"; fi
+	mv "$stage/new" "$source_dir"
 	systemctl enable --now agent
 	ROLLBACK=no
+	rm -f /var/lib/agent/manual/manual.md /var/lib/agent/manual/notes.md /var/lib/agent/manual/version || true
 	# The installed version, for the next upgrade. The agent is running by
 	# now, so a failure here only warns.
 	printf '%s\n' "$VERSION" >/var/lib/agent/version ||

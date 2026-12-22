@@ -20,6 +20,10 @@ provider plugin (anthropic or openai-compatible), its credentials and a
 model, starts the service and creates the main agent, `main`, which the
 daemon gives a Unix user of its own (`agent-1`). No agent gets sudo.
 
+All agents share one read-only Git checkout of the release at
+`/var/lib/agent/source`. Each run links `~/source` to it if that name is
+free. The source and Git history are available offline.
+
 A newer release's `install.sh` upgrades in place, keeping agents' files,
 journals and credentials; a failed upgrade restores the previous binary.
 Installations older than 0.4.1 upgrade through the v0.4.1 `install.sh`

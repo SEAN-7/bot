@@ -125,6 +125,8 @@ func handle(req request) (response, error) {
 			return response{}, &fs.PathError{Op: "unlink", Path: req.Path, Err: err}
 		}
 		return response{}, nil
+	case "link-if-absent":
+		return response{}, os.Symlink(req.Path, req.Path2)
 	case "symlink":
 		// Remove, then create: the only readers are the agent's own
 		// commands, and a run starts with these links.

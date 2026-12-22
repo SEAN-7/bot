@@ -25,9 +25,7 @@ func (l Layout) Credentials() string    { return filepath.Join(l.Etc, "credentia
 func (l Layout) SettingsFile() string   { return filepath.Join(l.Etc, "settings.json") }
 func (l Layout) ProvidersCache() string { return filepath.Join(l.Lib, "providers.json") }
 
-// Manual is the read-only directory agents read as ~/manual: the manual and
-// the release notes of the running version.
-func (l Layout) Manual() string { return filepath.Join(l.Lib, "manual") }
+func (l Layout) Source() string { return filepath.Join(l.Lib, "source") }
 
 // RootHome is root's place in the agent tree, where an agent has its home:
 // root's control directories are RootHome/agents/NAME.

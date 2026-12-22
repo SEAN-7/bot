@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// The seed README points to the manual, which holds the facts, and names no
+// The seed README points to the shared repository, and names no
 // file the harness no longer loads.
 func TestSeedReadme(t *testing.T) {
-	for _, want := range []string{"~/manual/manual.md", "~/manual/notes.md", "This file is yours"} {
+	for _, want := range []string{"~/source", "bot/docs/", "This file is yours"} {
 		if !strings.Contains(README, want) {
 			t.Errorf("README lacks %q", want)
 		}
