@@ -95,6 +95,9 @@ func TestBuild(t *testing.T) {
 		"README.md":                   "# Agents & plugins\n\nIntro.",
 		"bot/docs/philosophy.md":      "# Philosophy\n\nLede.\n\n## Three ideas\n\n1. One",
 		"bot/docs/spec.md":            "# Spec",
+		"bot/docs/install.md":         "# Install",
+		"bot/docs/guide.md":           "# Guide",
+		"bot/docs/security.md":        "# Security",
 		"bot/internal/notes/notes.md": "# Release notes\n\n## 1.2.3\n\n- x",
 	}
 	for name, s := range files {

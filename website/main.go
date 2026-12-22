@@ -37,7 +37,10 @@ type page struct{ src, out, name string }
 // pages are rendered under docs/; links between them are rewritten, and
 // other relative links point at the file on GitHub.
 var pages = []page{
-	{"README.md", "docs", "Guide"},
+	{"README.md", "docs", "Get started"},
+	{"bot/docs/install.md", "docs/install", "Install and upgrade"},
+	{"bot/docs/guide.md", "docs/guide", "Using your agent"},
+	{"bot/docs/security.md", "docs/security", "Security"},
 	{"bot/docs/philosophy.md", "docs/philosophy", "Philosophy"},
 	{"bot/docs/spec.md", "docs/spec", "Spec"},
 	{"bot/internal/notes/notes.md", "docs/changelog", "Release notes"},

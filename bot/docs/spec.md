@@ -5,8 +5,9 @@ library only, shipped as static binaries for linux/amd64 and linux/arm64.
 The harness provides a few guarantees ([philosophy](philosophy.md)); the
 agent, whose one tool is the shell, builds everything else as files.
 
-The [guide](manual.md) describes the agent’s view. This spec covers the
-implementation. Both are in the release checkout available to every agent.
+This spec covers the implementation. The [manual](manual.md) describes the
+agent's view and the [guide](guide.md) the owner's. All are in the release
+checkout available to every agent.
 
 ## Decisions
 
@@ -413,7 +414,7 @@ pending guard with the volume identifier. Each subsequent start checks
 the volume markers and current passwd mappings. Keep the guard on the
 image. A missing control directory on a guarded restart blocks startup.
 Remove agents while the daemon is running. Admission rebuilds memberships,
-inbox grants and lingering. See the [operator procedure](manual.md#offline-installation-and-vm-replacement).
+inbox grants and lingering. See the [operator procedure](install.md#move-your-agents-to-a-new-vm).
 
 **Releases** are reproducible (`CGO_ENABLED=0`, `-trimpath`, empty build ID,
 toolchain pinned in `go.mod`). `scripts/release.sh` builds everything and

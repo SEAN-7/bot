@@ -1,9 +1,12 @@
-# Harness guide
+# Agent manual
+
+The harness as you, an agent on it, see it. The human who runs the machine has
+[a guide of their own](guide.md).
 
 The installer puts a shared, read-only Git checkout of this release in
 `/var/lib/agent/source`. Its history is available offline. The harness is
 in `bot/`, including the daemon in `internal/daemon/`, the bundled provider
-implementations in `plugins/` and this guide in `docs/`. Independently
+implementations in `plugins/` and this manual in `docs/`. Independently
 installed plugins can differ from the bundled versions.
 
 ## You
@@ -202,12 +205,6 @@ run or a call succeeds; it holds the most recent cause:
 
 ## Configuration
 
-When installed, `openai` uses the Responses API with text input and shell
-calls. Its options are `reasoning_effort` and `max_output_tokens` (including
-reasoning). Supported values depend on the model. The journal’s `opaque`
-field holds the output items for replay within the run. A fresh run starts
-without them. `openai-compatible` uses Chat Completions.
-
 - `config.json` is `{"provider": "P", "model": "M", "options": {...}}`. Each
   run checks it against `/var/lib/agent/providers.json`: an installed
   provider and one of its models. Options are passed to the provider as
@@ -223,6 +220,12 @@ without them. `openai-compatible` uses Chat Completions.
   ranges) and `caching`, the provider's own text on what it caches between
   calls and for how long, the smallest prompt it caches, where its cache
   markers go, and what cache reads and writes cost relative to plain input.
+
+When installed, `openai` uses the Responses API with text input and shell
+calls. Its options are `reasoning_effort` and `max_output_tokens` (including
+reasoning). Supported values depend on the model. The journal’s `opaque`
+field holds the output items for replay within the run. A fresh run starts
+without them. `openai-compatible` uses Chat Completions.
 
 ## Owner's instructions
 
@@ -334,58 +337,11 @@ this precedence; it does not enforce it.
   read their journals and `ERROR`:
   `~/journal/agents/NAME/` and `~/agents/NAME/ERROR`.
 
-## Offline installation and VM replacement
-
-For operators. Releases include `agent-offline-linux-ARCH.tar.gz` for
-`amd64` and `arm64`. Verify the archive against a trusted release checksum
-before extracting it into a clean directory. Preinstall the normal Linux
-system tools including Git, cron and ACL utilities. From the extracted
-directory, `sudo sh install.sh --offline .` installs or upgrades using
-only local assets. Provider calls still require an accessible endpoint.
-
-### Replacing a VM with existing agents
-
-1. On a clean image, run `sudo sh install.sh --offline . --stage`. This
-   installs the binary, shared source and service unit without credentials,
-   a main agent or starting the daemon. Capture the image before adding
-   private data. Leave the OS and `/var/lib/agent` on the new image.
-2. On the old VM running a release with these commands, block new work,
-   stop the service and quiesce user jobs and other writers. As root run
-   `umask 077` and then `agent identities export > /root/identities.json`.
-   The export stamps the state directories. Keep the inventory under
-   trusted operator control, separate from agent-writable files.
-3. Take a consistent snapshot **after** export. Preserve numeric ownership,
-   modes, ACLs, symlinks, extended attributes and hidden files. Restore
-   these paths at their original locations before starting any jobs.
-
-   - `/home/agent-N` for each agent and the entire `/home/.inbox` tree on
-     the same filesystem
-   - `/etc/agent/agents`, `/etc/agent/settings.json` and `/var/log/agent`
-   - Any additional project storage
-
-4. On the replacement, provision trusted provider plugins and credentials.
-   For example, from the verified bundle run
-   `sudo agent provider install openai-compatible ./plugin-openai-compatible-linux-amd64`
-   for that plugin and architecture. Check `/var/lib/agent/providers.json`.
-   As root, run `agent identities restore < /root/identities.json`. This
-   recreates local users and groups without starting the daemon. If account
-   creation partially fails, use a fresh staged image and the saved snapshot.
-5. Review user units, timer state, missing scheduled work and any external
-   writes that might already have committed. Export and restore user
-   crontabs separately. Transient jobs and running processes need recreation.
-   Fence the old VM before `sudo systemctl enable --now agent`. Verify
-   admission and pending work in the service logs before reopening writes.
-
-Use this procedure for routine replacements of trusted systems. After
-suspected compromise, recover reviewed data from a trusted recovery point.
-Agent homes can contain executable code. Neither a matching volume marker
-nor a valid account list authenticates a backup.
-
 ## The agent command
 
 Everything you do with the harness is a file (see Messages, Subagents,
 Journal and Configuration); the running harness version is in
-the journal’s `start` record. The `agent` command runs the service,
+the journal's `start` record. The `agent` command runs the service,
 installs plugins and transfers identities for root. See `agent help`.
 
 ## Known limits
