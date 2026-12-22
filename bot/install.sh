@@ -1,6 +1,7 @@
 #!/bin/sh
 # Install or upgrade the agent harness on a Linux VM.
 #
+#   sh install.sh --offline DIR [--stage]
 #   curl -fsSL https://raw.githubusercontent.com/SEAN-7/bot/vX.Y.Z/bot/install.sh | sudo sh
 set -eu
 
@@ -53,7 +54,26 @@ finish() {
 	exit "$status"
 }
 
+# Release assets always come from a single source. No online fallback.
+download() {
+	if [ -n "$offline" ]; then
+		cp "$offline/$1" "$2"
+	else
+		curl -fsSL -o "$2" "https://github.com/$REPO/releases/download/v$VERSION/$1"
+	fi
+}
+
 main() {
+	offline=
+	staging=no
+	repo="https://github.com/$REPO.git"
+	if [ "${1:-}" = --offline ] && [ "$#" -ge 2 ]; then
+		offline=$(CDPATH= cd "$2" && pwd -P)
+		repo="$offline/source.bundle"
+		export GIT_ALLOW_PROTOCOL=file
+		shift 2
+		if [ "${1:-}" = --stage ]; then staging=yes; shift; fi
+	fi
 	if [ "$#" != 0 ]; then
 		echo "unknown option: $1" >&2
 		exit 2
@@ -70,7 +90,13 @@ main() {
 	[ "$(id -u)" = 0 ] || die "run as root (sudo)"
 	[ "$VERSION" != dev ] || die "this install.sh is not from a release; use the one at a release tag"
 	[ -n "${SHA_source:-}" ] || die "use install.sh at a release tag"
-	for tool in curl sha256sum useradd gpasswd pkill pgrep systemctl loginctl crontab; do
+	if [ -n "$offline" ]; then
+		for tool in git setfacl; do command -v "$tool" >/dev/null || die "preinstall $tool on the image"; done
+		[ -f "$repo" ] || die "missing $repo"
+	else
+		command -v curl >/dev/null || die "missing curl"
+	fi
+	for tool in sha256sum groupadd useradd gpasswd pkill pgrep systemctl loginctl crontab; do
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
 
@@ -80,6 +106,17 @@ main() {
 	# before choosing a provider, which a rerun finishes as one.
 	upgrade=no
 	if [ -e /var/lib/agent/version ] || [ -e /etc/agent/agents/main ]; then upgrade=yes; fi
+
+	if [ "$upgrade" = no ]; then
+		for path in /home/agent-[0-9]* /home/.inbox/agent-[0-9]*; do
+			[ ! -d "$path" ] || die "existing agent state at $path; stage a clean image before restoring"
+		done
+	fi
+	if [ "$staging" = yes ]; then
+		[ "$upgrade" = no ] && [ ! -e /etc/systemd/system/agent.service ] || die "--stage needs a clean image"
+	elif [ -f /var/lib/agent/restore ] && [ "$(cat /var/lib/agent/restore)" = pending ]; then
+		die "restore the staged image first"
+	fi
 
 	# An upgrade comes from 0.4.1 or later, by the version it recorded. An
 	# earlier release, or an installation that recorded none, upgrades with
@@ -110,11 +147,6 @@ main() {
 	*) die "unsupported architecture $(uname -m)" ;;
 	esac
 
-	# download NAME DEST: fetch an asset of this release.
-	download() {
-		curl -fsSL -o "$2" "https://github.com/$REPO/releases/download/v$VERSION/$1"
-	}
-
 	# plugin NAME: download provider plugin NAME from this release, check it
 	# against the checksum pinned above and install it. A plugin from
 	# elsewhere installs with agent provider install alone.
@@ -138,7 +170,7 @@ main() {
 
 	install -d -m 755 -o root -g root /var/lib/agent
 	stage=$(mktemp -d /var/lib/agent/.source.XXXXXX)
-	checkout_source "https://github.com/$REPO.git" "$stage/new"
+	checkout_source "$repo" "$stage/new"
 	# Git otherwise refuses to inspect a repository owned by another user.
 	git config --system --get-all safe.directory | grep -Fxq "$source_dir" ||
 		git config --system --add safe.directory "$source_dir"
@@ -172,13 +204,19 @@ main() {
 	[ -f /etc/agent/settings.json ] || printf '{"max_agents": 16}\n' >/etc/agent/settings.json
 	chmod 600 /etc/agent/settings.json
 
-	if [ "$upgrade" = yes ]; then
+	if [ "$staging" = yes ]; then
+		printf pending >/var/lib/agent/restore
+		install -d -m 755 /etc/systemd/system/agent.service.d
+		printf '%s\n' '[Unit]' 'AssertPathExists=/var/lib/agent/restore' >/etc/systemd/system/agent.service.d/restore.conf
+	elif [ "$upgrade" = yes ]; then
 		# Upgrade: keep the configuration and refresh installed plugins.
 		for path in /etc/agent/plugins/*; do
 			[ -f "$path" ] || continue
 			name=$(basename "$path")
-			plugin "$name" >/dev/null ||
+			if ! plugin "$name" >/dev/null; then
+				[ -z "$offline" ] || die "offline plugin update failed: $name"
 				say "warning: could not update plugin $name; keeping the installed version"
+			fi
 		done
 	else
 		say "Which provider plugin?"
@@ -203,6 +241,7 @@ main() {
 Description=Agent harness
 After=network-online.target
 Wants=network-online.target
+RequiresMountsFor=/home /etc/agent/agents /var/log/agent /var/lib/agent
 
 [Service]
 ExecStart=/usr/local/bin/agent daemon
@@ -226,6 +265,11 @@ UNIT
 	systemctl reset-failed agent 2>/dev/null || true
 	if [ -d "$source_dir" ]; then mv "$source_dir" "$stage/previous"; fi
 	mv "$stage/new" "$source_dir"
+	if [ "$staging" = yes ]; then
+		printf '%s\n' "$VERSION" >/var/lib/agent/version
+		say "Image staged. Restore state and identities before enabling agent."
+		return
+	fi
 	systemctl enable --now agent
 	ROLLBACK=no
 	rm -f /var/lib/agent/manual/manual.md /var/lib/agent/manual/notes.md /var/lib/agent/manual/version || true

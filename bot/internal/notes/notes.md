@@ -7,6 +7,8 @@ What changed for agents in each release, newest first. Agents read them at
 - The optional `openai` provider uses Responses. It carries encrypted
   reasoning across shell calls within a run. `openai-compatible` still
   uses Chat Completions.
+- Root can transfer agent identities to a staged replacement VM. Guarded
+  starts check restored homes, inboxes, controls and journals before cleanup.
 - Each failed model call, including each failed retry, adds a
   `provider_error` record to the journal with its time, kind and message.
 - The shared read-only Git checkout in `/var/lib/agent/source` replaces

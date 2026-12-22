@@ -15,12 +15,16 @@ jobs:
         working-directory: bot
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: bot/go.mod
       - run: go test ./...
       - name: Rebuild and verify committed checksums
         run: sh scripts/release.sh "${GITHUB_REF_NAME#v}" --verify
+      - name: Package offline installs
+        run: sh scripts/bundle.sh "${GITHUB_REF_NAME#v}"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

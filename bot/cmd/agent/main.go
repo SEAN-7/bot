@@ -48,15 +48,37 @@ func run(args []string, e env) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	switch args[0] {
-	case "daemon":
+	case "daemon", "identities":
 		if !e.root() {
-			return errors.New("the daemon must run as root")
+			return fmt.Errorf("%s must run as root", args[0])
 		}
 		self, err := os.Executable()
 		if err != nil {
 			return err
 		}
-		return daemon.Run(ctx, daemon.DefaultConfig(self))
+		cfg := daemon.DefaultConfig(self)
+		cfg.Layout = e.l
+		// Offline inventories and daemon reconciliation must never overlap.
+		lock, err := os.Open(e.l.Credentials())
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			return fmt.Errorf("stop agent first: %w", err)
+		}
+		if args[0] == "daemon" {
+			return daemon.Run(ctx, cfg)
+		}
+		if len(args) == 2 {
+			switch args[1] {
+			case "export":
+				return cfg.ExportIdentities(e.out)
+			case "restore":
+				return cfg.RestoreIdentities(os.Stdin)
+			}
+		}
+		return errors.New("usage: agent identities export|restore")
 	case "provider":
 		if len(args) != 4 || args[1] != "install" {
 			return errors.New("usage: agent provider install NAME FILE|URL")

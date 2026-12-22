@@ -31,6 +31,10 @@ first. Releases up to 0.5.2 keep `install.sh` at the repository root
 (`.../vX.Y.Z/install.sh`), and releases up to 0.5.5 need a GitHub token, as
 their README says.
 
+For a VM without public internet access, see [offline installation and VM
+replacement](bot/docs/manual.md#offline-installation-and-vm-replacement).
+Use `--stage` when preparing a replacement image to keep the daemon stopped.
+
 To add another provider later, install it from a file or a URL; `agent
 provider install` prompts for its settings. This release's plugins are
 `plugin-NAME-linux-ARCH` (`amd64` or `arm64`) on the release page, and any

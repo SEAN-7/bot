@@ -38,6 +38,20 @@ if SHA_source=wrong checkout_source "file://$tmp/repo" "$tmp/bad" 2>/dev/null; t
  exit 1
 fi
 
+# Exercise the published offline archive without allowing network transports.
+cp -r dist "$tmp/repo/bot/"
+cp scripts/bundle.sh "$tmp/repo/bot/scripts/"
+sh "$tmp/repo/bot/scripts/bundle.sh" "$VERSION"
+(cd "$tmp/repo/bot/dist" && sha256sum -c SHA256SUMS >/dev/null)
+offline=$tmp/offline
+mkdir "$offline"
+tar -xzf "$tmp/repo/bot/dist/agent-offline-linux-amd64.tar.gz" -C "$offline"
+GIT_ALLOW_PROTOCOL=file checkout_source "$offline/source.bundle" "$tmp/offline-source"
+download agent-linux-amd64 "$tmp/binary"
+cmp "$tmp/binary" dist/agent-linux-amd64
+test -f "$offline/plugin-openai-linux-amd64"
+if download missing "$tmp/missing" 2>/dev/null; then exit 1; fi
+
 sed 's/^\(SHA_agent_linux_amd64=\).*/\10000/' install.sh >"$backup/corrupt" && cp "$backup/corrupt" install.sh
 if sh scripts/release.sh 0.0.0-test --verify >/dev/null 2>&1; then
 	echo "verify accepted a corrupted checksum" >&2
