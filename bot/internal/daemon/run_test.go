@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SEAN-7/bot/internal/journal"
 	"github.com/SEAN-7/bot/internal/plugin"
 	"github.com/SEAN-7/bot/internal/seed"
 )
@@ -234,14 +235,6 @@ func TestJournalSymlinkRepaired(t *testing.T) {
 	}
 }
 
-// countRecorder counts the journal records it is given.
-type countRecorder struct{ n *int }
-
-func (r countRecorder) Record(string, map[string]any) error { *r.n++; return nil }
-func (countRecorder) Attach(string, []byte) (string, error) {
-	return "", errors.New("no attachments")
-}
-
 // Collecting the inbox makes inbox/processed again if the agent removed it,
 // follows a link the agent put in its place to a directory, and fails
 // before recording anything when it leads nowhere.
@@ -250,8 +243,11 @@ func TestInboxProcessedRecreatedOrFollowed(t *testing.T) {
 	main := detachedMain(t, h, &daemon{cfg: h.cfg})
 	inbox := filepath.Join(h.mainHome, "inbox")
 	processed := filepath.Join(inbox, "processed")
-	var recorded int
-	j := countRecorder{&recorded}
+	j, err := journal.Create(t.TempDir(), time.Now(), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
 	if err := os.MkdirAll(inbox, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -275,8 +271,8 @@ func TestInboxProcessedRecreatedOrFollowed(t *testing.T) {
 	os.Remove(processed)
 	os.WriteFile(processed, nil, 0o644)
 	os.WriteFile(filepath.Join(inbox, "c.md"), []byte("c"), 0o644)
-	if _, _, err := main.collectInbox(j, nil); err == nil || recorded != 2 {
-		t.Fatalf("a file: %d records, %v", recorded, err)
+	if _, _, err := main.collectInbox(j, nil); err == nil || len(readRecords(j.Path())) != 2 {
+		t.Fatalf("a file: %v, %v", readRecords(j.Path()), err)
 	}
 }
 

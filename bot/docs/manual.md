@@ -143,9 +143,7 @@ How the provider caches these between calls, and what that costs, is the
   its record's content is "[image/png, 169027 bytes, shown below]". Shown
   images are resent with every call. The harness checks nothing else about
   an image: what your provider does with one it cannot take is in its
-  plugin's own words. One whose journal copy cannot be saved arrives as
-  "[image not shown: its journal copy could not be saved: ERROR. File:
-  PATH]".
+  plugin's own words. If the journal copy fails, the image stays in the inbox.
 - Any other non-UTF-8 file, such as a PDF, an image of a type your model
   does not accept, or one over 16 MiB, arrives as "[binary file not shown:
   TYPE, N bytes. File: PATH]".
@@ -178,6 +176,12 @@ no new runs and lets running ones finish for up to 15 minutes; any still
 going are interrupted. When the harness next starts, a run whose journal
 has no end record is reported with "You were interrupted. Interrupted
 journal: PATH" in your inbox, which starts a new run.
+
+**Journal failures.** If the harness cannot save a journal record or image,
+it exits immediately for all agents. The service restarts automatically.
+A command runs only after its journal record is saved. A command without
+a recorded result may already have changed files or external systems.
+The harness never replays the command automatically.
 
 **Upgrades.** Each run's journal `start` record holds the harness version
 that ran it. The file `~/source/bot/internal/notes/notes.md`

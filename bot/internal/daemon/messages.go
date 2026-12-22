@@ -25,6 +25,5 @@ const (
 	MsgLimitFmt          = "Agent limit reached (max_agents=%d); this agent was not started."
 	MsgLimitParentFmt    = "Subagent %s was not started: agent limit reached (max_agents=%d)."
 	MsgImageShownFmt     = "[%s, %d bytes, shown below]"
-	MsgImageJournalFmt   = "[image not shown: its journal copy could not be saved: %v. File: %s]"
 	MsgBinaryFmt         = "[binary file not shown: %s, %d bytes. File: %s]"
 )

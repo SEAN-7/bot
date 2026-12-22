@@ -270,9 +270,14 @@ the kernel's record of who wrote it is the label (see Labels).
 - One JSONL file per run at `/var/log/agent/<id>/<UTC timestamp>.jsonl`; a
   child's directory nests inside its parent's. Root-owned in the agent's
   group: directories 0751, files 0640.
-- **Crash recovery.** When a loop starts and the newest journal has no `end`
-  record, the interrupted note is written and the journal marked
-  interrupted.
+- **Write failures.** The daemon exits on journal errors, including image
+  copies. Each record is synced before the next action. A failed append
+  attempts to truncate the incomplete record. Inbox files move to
+  `processed/` after recording. If the move fails, the record is retracted.
+- **Crash recovery.** When the newest journal lacks an `end` record, the
+  agent waits for delivery of the interruption note before marking that
+  run interrupted and starting work. The note uses the run timestamp so
+  a restart during marking can reuse the pending note.
 
 ## OWNER.md
 

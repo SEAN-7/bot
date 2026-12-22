@@ -24,9 +24,11 @@ const (
 	configLimit  = plugin.ConfigLimit // config.json
 )
 
-type recorder interface {
-	Record(typ string, fields map[string]any) error
-	Attach(ext string, data []byte) (string, error)
+// A later run would hide an incomplete journal from startup recovery.
+func (a *agent) checkJournal(err error) {
+	if err != nil {
+		a.d.cfg.Logger.Fatalf("%s: journal: %v", a.id, err)
+	}
 }
 
 func (a *agent) logf(format string, args ...any) {
@@ -89,14 +91,11 @@ func (a *agent) run(ctx context.Context) {
 		return
 	}
 	j, err := journal.Create(jdir, time.Now(), a.gid())
-	if err != nil {
-		a.logf("journal: %v", err)
-		return
-	}
+	a.checkJournal(err)
 	if reason := a.steps(ctx, j, cfg, plugin.ImageTypes(describe, cfg.Model), owner); reason != "" {
-		j.End(reason)
+		a.checkJournal(j.End(reason))
 	} else {
-		j.Close() // daemon shutdown: left unclean so recovery resumes the agent
+		a.checkJournal(j.Close()) // daemon shutdown: left unclean so recovery resumes the agent
 	}
 }
 
@@ -120,7 +119,7 @@ func (a *agent) readSegment(name string) string {
 
 func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config, imageTypes []string, owner string) string {
 	d := a.d
-	j.Record("start", map[string]any{"agent": a.id, "config": cfg, "version": d.cfg.Version})
+	a.checkJournal(j.Record("start", map[string]any{"agent": a.id, "config": cfg, "version": d.cfg.Version}))
 	if err := a.fs.Symlink(d.cfg.JournalDir(a.id), filepath.Join(a.home, "journal")); err != nil {
 		a.logf("journal link: %v", err)
 	}
@@ -140,7 +139,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 	records, shown, err := a.collectInbox(j, imageTypes)
 	if err != nil {
 		a.logf("inbox: %v", err)
-		j.Record("note", map[string]any{"text": "inbox: " + err.Error()})
+		a.checkJournal(j.Record("note", map[string]any{"text": "inbox: " + err.Error()}))
 		return "error"
 	}
 	if len(records) == 0 {
@@ -172,7 +171,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 			msg.Command, msg.Wait = resp.Command, resp.Wait
 		}
 		messages = append(messages, msg)
-		j.Record("assistant", map[string]any{"text": msg.Text, "command": msg.Command, "wait": msg.Wait, "call_id": callID, "usage": resp.Usage, "opaque": msg.Opaque})
+		a.checkJournal(j.Record("assistant", map[string]any{"text": msg.Text, "command": msg.Command, "wait": msg.Wait, "call_id": callID, "usage": resp.Usage, "opaque": msg.Opaque}))
 		if n == 1 {
 			a.clearError() // a successful call settles the guard and provider errors
 		}
@@ -182,7 +181,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		wait := commandWait(msg.Wait, d.cfg.CommandWait, d.cfg.MaxCommandWait)
 		result, killed, runErr := a.command(ctx, *msg.Command, wait)
 		content := a.toolContent(result, runErr, wait, killed)
-		j.Record("result", map[string]any{"call_id": callID, "wait": seconds(wait), "exit_code": result.ExitCode, "timed_out": result.TimedOut, "output": content})
+		a.checkJournal(j.Record("result", map[string]any{"call_id": callID, "wait": seconds(wait), "exit_code": result.ExitCode, "timed_out": result.TimedOut, "output": content}))
 		if ctx.Err() != nil {
 			return a.stopReason(ctx)
 		}
@@ -202,7 +201,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 
 // complete journals each failed attempt before retrying the same request
 // with backoff or returning a terminal error.
-func (a *agent) complete(ctx context.Context, j recorder, cfg plugin.Config, system []proto.Segment, messages []proto.Message) (proto.CompleteResponse, error) {
+func (a *agent) complete(ctx context.Context, j *journal.Writer, cfg plugin.Config, system []proto.Segment, messages []proto.Message) (proto.CompleteResponse, error) {
 	req := proto.CompleteRequest{Model: cfg.Model, Options: cfg.Options, System: system, Tools: []proto.Tool{proto.ShTool()}, Messages: messages}
 	delay := a.d.cfg.RetryBase
 	var since time.Time
@@ -217,9 +216,7 @@ func (a *agent) complete(ctx context.Context, j recorder, cfg plugin.Config, sys
 					kind = "retryable"
 				}
 			}
-			if writeErr := j.Record("provider_error", map[string]any{"kind": kind, "message": message}); writeErr != nil {
-				a.logf("journal provider error: %v", writeErr)
-			}
+			a.checkJournal(j.Record("provider_error", map[string]any{"kind": kind, "message": message}))
 		}
 		if err == nil || plugin.IsContextOverflow(err) || plugin.IsInvalidRequest(err) {
 			if failures >= a.d.cfg.ErrorAfter {

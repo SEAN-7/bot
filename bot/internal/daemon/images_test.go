@@ -2,8 +2,6 @@ package daemon
 
 import (
 	"bytes"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,31 +117,5 @@ func TestTextRunSendsNoImagesField(t *testing.T) {
 	}
 	if fileContains(h.reqLog, `"images"`) {
 		t.Fatal(`request log holds an "images" field`)
-	}
-}
-
-// failingAttach is a journal whose image copies cannot be saved.
-type failingAttach struct{}
-
-func (failingAttach) Record(string, map[string]any) error { return nil }
-func (failingAttach) Attach(string, []byte) (string, error) {
-	return "", errors.New("disk full")
-}
-
-func TestImageJournalCopyFails(t *testing.T) {
-	h := newHarness(t)
-	d := &daemon{cfg: h.cfg}
-	main := detachedMain(t, h, d)
-	if err := os.MkdirAll(filepath.Join(h.mainHome, "inbox"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	h.drop(h.mainHome, "photo.png", string(encodePNG(4, 4)))
-	records, shown, err := main.collectInbox(failingAttach{}, []string{"image/png"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	note := fmt.Sprintf(MsgImageJournalFmt, "disk full", filepath.Join(h.mainHome, "inbox/processed/photo.png"))
-	if len(records) != 1 || records[0].Content != note || len(shown) != 0 {
-		t.Fatalf("records %+v, %d images; want content %q and none", records, len(shown), note)
 	}
 }

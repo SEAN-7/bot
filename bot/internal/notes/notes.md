@@ -4,6 +4,9 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.9.1
+- A journal write failure interrupts all agents. A command with no recorded
+  result may already have run. Inbox files stay pending until their journal
+  records and any image copies have been saved.
 - The optional `openai` provider uses Responses. It carries encrypted
   reasoning across shell calls within a run. `openai-compatible` still
   uses Chat Completions.

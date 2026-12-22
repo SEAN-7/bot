@@ -22,6 +22,7 @@ type Writer struct {
 	path        string
 	gid         int
 	attachments int
+	previous    int64
 }
 
 // Directories are 0751: a child's journal directory is nested inside its
@@ -129,7 +130,23 @@ func (w *Writer) Record(typ string, fields map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if _, err := w.f.Write(append(data, '\n')); err != nil {
+	w.previous, err = w.f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return err
+	}
+	if _, err = w.f.Write(append(data, '\n')); err == nil {
+		err = w.f.Sync()
+	}
+	if err != nil {
+		// Remove partial JSON and any end marker we could not sync.
+		return errors.Join(err, w.UndoLast())
+	}
+	return nil
+}
+
+// UndoLast retracts a record when the corresponding inbox move failed.
+func (w *Writer) UndoLast() error {
+	if err := w.f.Truncate(w.previous); err != nil {
 		return err
 	}
 	return w.f.Sync()
@@ -152,6 +169,9 @@ func (w *Writer) Attach(ext string, data []byte) (string, error) {
 	}
 	if err == nil && w.gid >= 0 {
 		err = f.Chown(-1, w.gid)
+	}
+	if err == nil {
+		err = f.Sync()
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
