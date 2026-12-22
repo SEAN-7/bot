@@ -183,11 +183,23 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		wait := commandWait(msg.Wait, d.cfg.CommandWait, d.cfg.MaxCommandWait)
 		result, killed, runErr := a.command(ctx, *msg.Command, wait)
 		content := a.toolContent(result, runErr, wait, killed)
-		j.Record("result", map[string]any{"call_id": callID, "wait": seconds(wait), "exit_code": result.ExitCode, "timed_out": result.TimedOut, "output": content})
+		fields := map[string]any{"call_id": callID, "wait": seconds(wait), "exit_code": result.ExitCode, "timed_out": result.TimedOut}
+		if len(result.Binary) > 0 {
+			if path, err := j.SaveOutput(n, result.Binary); err != nil {
+				content += "\n[binary stdout omitted: journal write failed]"
+				a.logf("binary stdout: %v", err)
+				result.Binary = nil
+			} else {
+				fields["stdout"] = path
+				content += fmt.Sprintf("\n[binary stdout: %d bytes, journal copy: %s]", len(result.Binary), path)
+			}
+		}
+		fields["output"] = content
+		j.Record("result", fields)
 		if ctx.Err() != nil {
 			return a.stopReason(ctx)
 		}
-		messages = append(messages, proto.Message{Role: "tool", CallID: callID, Content: content})
+		messages = append(messages, proto.Message{Role: "tool", CallID: callID, Content: content, Stdout: result.Binary})
 		var more []inboxRecord
 		if !d.draining() { // during a stop, new messages wait for the next daemon
 			if more, err = a.collectInbox(j); err != nil {
@@ -294,7 +306,7 @@ func (a *agent) command(ctx context.Context, command string, wait time.Duration)
 		return shell.Result{}, nil, fmt.Errorf("look up user %s: %w", a.userName(), err)
 	}
 	result, err := shell.Run(ctx, command, shell.Options{
-		Dir: a.home, Home: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait,
+		Dir: a.home, Home: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait, BinaryStdout: true,
 	})
 	return result, a.endStrays(cred), err
 }

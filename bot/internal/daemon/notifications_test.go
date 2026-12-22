@@ -102,3 +102,19 @@ func TestReplacementDuringCollection(t *testing.T) {
 		t.Fatalf("unexpected notice: %v, %v", records, err)
 	}
 }
+
+func TestBinaryToolResult(t *testing.T) {
+	h := newHarness(t, step("cat inbox/processed/name; echo warning >&2", 10), done())
+	h.start()
+	body := "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 24000)
+	h.drop(h.mainHome, "name", body)
+	records := h.waitEnds(h.mainID, 1)
+	tool := h.requests()[1].Messages[2]
+	path, ok := records[3]["stdout"].(string)
+	if !ok || fileText(t, path) != body || string(tool.Stdout) != body || !strings.Contains(tool.Content, "warning") || !strings.Contains(tool.Content, path) || tool.Content != records[3]["output"] {
+		t.Fatalf("binary output mismatch: %q (%d bytes)", tool.Content, len(tool.Stdout))
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0640 {
+		t.Fatalf("journal copy: %v %v", fi, err)
+	}
+}

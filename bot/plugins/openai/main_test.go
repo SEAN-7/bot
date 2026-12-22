@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -84,5 +88,26 @@ func TestFailures(t *testing.T) {
 		if a.Command != nil || a.Error == nil || a.Error.Kind != tc.kind || strings.Contains(a.Error.Message, "test-key") {
 			t.Errorf("%+v: %+v", tc, a.Error)
 		}
+	}
+}
+
+func TestToolImage(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 3, 3))); err != nil {
+		t.Fatal(err)
+	}
+	req := proto.CompleteRequest{Messages: []proto.Message{
+		{Role: "assistant", CallID: "local", Opaque: json.RawMessage(`{"items":[{"type":"function_call","call_id":"real"}],"call_id":"real"}`)},
+		{Role: "tool", CallID: "local", Content: "warning", Stdout: buf.Bytes()},
+	}}
+	body, err := requestBody(req)
+	want := `"output":[{"text":"warning","type":"input_text"},{"image_url":"data:image/png;base64,` + base64.StdEncoding.EncodeToString(buf.Bytes()) + `","type":"input_image"}]`
+	if err != nil || !strings.Contains(string(body), want) {
+		t.Fatalf("%s %v", body, err)
+	}
+	req.Messages[1].Stdout = buf.Bytes()[:35]
+	body, err = requestBody(req)
+	if err != nil || strings.Contains(string(body), "input_image") || !strings.Contains(string(body), "could not be decoded") {
+		t.Fatalf("%s %v", body, err)
 	}
 }

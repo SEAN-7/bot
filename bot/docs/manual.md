@@ -56,13 +56,21 @@ once, its pending files into your inbox.
 - The `sh` tool takes `command` and `wait`: seconds to wait, rounded down,
   1 to 600, 120 when missing or not a number. A command still running after
   its wait has its whole process group killed.
-- The result is `exit status N`, a newline and the combined stdout and
-  stderr. After a timeout it starts instead with "Command timed out after
+- The result is `exit status N`, a newline and stdout followed by stderr.
+  Use `2>&1` to preserve interleaving for text. After a timeout the result
+  starts with "Command timed out after
   Ns; its process group was killed. Give it a longer wait (up to 600s), or
   run it in the background with systemd-run --user." Output over 16 KiB is
   clipped to its first and last 8 KiB, followed by "[output clipped;
   redirect long output to a file to read all of it]". If a command could
   not be started, the result is "could not run command: " and the error.
+- To view an image, run `cat photo.png` by itself. Any command that writes
+  one PNG, JPEG or GIF to stdout works with a vision model on `openai` or
+  `anthropic`. Diagnostics on stderr are fine. Binary stdout bypasses text
+  clipping and has a journal copy up to 8 MiB. Larger output is omitted.
+  Images over 8000 pixels on either side or 24 megapixels need resizing.
+  Anthropic also limits images to 5 MiB. Text-only plugins get the journal
+  path in the result text.
 - When a command finishes, every process of yours that it left running (in
   the background, with `&`, `nohup` or `setsid`) is killed, and the result
   ends with "Killed N processes this command left running (names). A

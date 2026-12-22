@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -19,6 +20,7 @@ const stamp = "20060102T150405.000000000Z"
 type Writer struct {
 	f    *os.File
 	path string
+	gid  int
 }
 
 // Directories are 0751: a child's journal directory is nested inside its
@@ -37,24 +39,32 @@ func Create(dir string, now time.Time, gid int) (*Writer, error) {
 	}
 	for t := now.UTC(); ; t = t.Add(time.Nanosecond) {
 		path := filepath.Join(dir, t.Format(stamp)+".jsonl")
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, fileMode)
+		f, err := createFile(path, gid)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		err = f.Chmod(fileMode)
-		if err == nil && gid >= 0 {
-			err = f.Chown(-1, gid)
-		}
-		if err != nil {
-			f.Close()
-			os.Remove(path)
-			return nil, err
-		}
-		return &Writer{f: f, path: path}, nil
+		return &Writer{f: f, path: path, gid: gid}, nil
 	}
+}
+
+func createFile(path string, gid int) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, fileMode)
+	if err != nil {
+		return nil, err
+	}
+	err = f.Chmod(fileMode)
+	if err == nil && gid >= 0 {
+		err = f.Chown(-1, gid)
+	}
+	if err != nil {
+		f.Close()
+		os.Remove(path)
+		return nil, err
+	}
+	return f, nil
 }
 
 // IsRun reports whether name is a run file, <stamp>.jsonl, as opposed to
@@ -130,6 +140,28 @@ func (w *Writer) Record(typ string, fields map[string]any) error {
 		return err
 	}
 	return w.f.Sync()
+}
+
+// SaveOutput saves a binary command result beside the journal with the
+// same permissions. The call number is assigned by the daemon.
+func (w *Writer) SaveOutput(n int, data []byte) (string, error) {
+	path := fmt.Sprintf("%s-%d.bin", strings.TrimSuffix(w.path, ".jsonl"), n)
+	f, err := createFile(path, w.gid)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+		return "", err
+	}
+	return path, nil
 }
 
 // End writes the clean-end marker and closes the file.

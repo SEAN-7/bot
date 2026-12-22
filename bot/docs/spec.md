@@ -264,6 +264,11 @@ the kernel's record of who wrote it is the label (see Collection).
 - One JSONL file per run at `/var/log/agent/<id>/<UTC timestamp>.jsonl`; a
   child's directory nests inside its parent's. Root-owned in the agent's
   group: directories 0751, files 0640.
+- For agent commands the shell captures stdout and stderr separately.
+  A NUL byte or invalid UTF-8 in complete stdout marks it as binary.
+  Up to 8 MiB is stored beside the journal as `<timestamp>-<step>.bin`,
+  referenced by `stdout` in the result record and sent as bytes to the
+  plugin. Oversized binary streams and failed saves get a text notice.
 - **Crash recovery.** When a loop starts and the newest journal has no `end`
   record, the interrupted note is written and the journal marked
   interrupted.
@@ -305,12 +310,14 @@ installs against the checksums pinned in it. `agent provider install`
 itself verifies nothing: root installs any plugin it chooses, from a file
 or a URL.
 
+The OpenAI Responses and Anthropic plugins decode binary tool stdout as
+PNG, JPEG or GIF, checking dimensions before decoding (8000 px per side,
+24 megapixels). Each adds the image to the tool result alongside the text,
+or appends an explanation if decoding or size checks fail.
+
 - **anthropic**: Messages API, `ANTHROPIC_API_KEY`. Cache markers on each
-  system segment (at most the last three) and the latest message. Declares
-  JPEG, PNG and GIF; each image follows its message's text as a text block
-  naming the file and an image block. An image over 5 MiB, undecodable, or
-  over 8000 px a side is replaced by a text block saying so and naming the
-  file, so the request still goes through. HTTP 413 is `context_overflow`
+  system segment (at most the last three) and the latest message. Images have a
+  5 MiB limit. HTTP 413 is `context_overflow`
   and a 400 that is not an overflow is `invalid_request`. Exposes the models' reasoning settings as
   options, taken from the current Anthropic documentation. Its `caching`
   text gives the 5-minute lifetime, the read and write multipliers and each

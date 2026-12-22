@@ -3,6 +3,7 @@
 package shell
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,15 +20,17 @@ import (
 const captureLimit = 8 << 20
 
 type Options struct {
-	Dir     string
-	Home    string
-	Env     []string
-	User    *syscall.Credential // nil runs as the current user
-	Timeout time.Duration
+	Dir          string
+	Home         string
+	Env          []string
+	User         *syscall.Credential // nil runs as the current user
+	Timeout      time.Duration
+	BinaryStdout bool // capture non-text stdout separately for model commands
 }
 
 type Result struct {
 	Output   string
+	Binary   []byte // complete binary stdout, when present
 	ExitCode int
 	TimedOut bool
 }
@@ -82,6 +85,10 @@ func Run(ctx context.Context, command string, o Options) (Result, error) {
 	cmd.Env = o.Env
 	out := &capped{}
 	cmd.Stdout, cmd.Stderr = out, out
+	var stderr capped
+	if o.BinaryStdout {
+		cmd.Stderr = &stderr
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Credential: o.User}
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
@@ -111,7 +118,18 @@ func Run(ctx context.Context, command string, o Options) (Result, error) {
 		return Result{}, err
 	}
 	result.ExitCode = cmd.ProcessState.ExitCode()
-	result.Output = strings.ToValidUTF8(string(out.data), "�")
+	if o.BinaryStdout && (bytes.IndexByte(out.data, 0) >= 0 || (out.dropped == 0 && !utf8.Valid(out.data))) {
+		if out.dropped > 0 {
+			result.Output = fmt.Sprintf("[binary stdout omitted: %d bytes exceeds 8 MiB]\n", len(out.data)+out.dropped)
+		} else {
+			result.Binary = out.data
+		}
+		out = &stderr
+	} else if o.BinaryStdout {
+		out.Write(stderr.data)
+		out.dropped += stderr.dropped
+	}
+	result.Output += strings.ToValidUTF8(string(out.data), "�")
 	if out.dropped > 0 {
 		result.Output += fmt.Sprintf("\n[output truncated: %d further bytes not captured]\n", out.dropped)
 	}

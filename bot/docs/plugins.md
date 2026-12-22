@@ -35,7 +35,7 @@ credentials) returns:
 - `models`: `{id, context_tokens, image_types, options}`. `context_tokens`
   is the context window where known, for agents choosing a model.
   `image_types` lists the image media types the plugin takes (see
-  Images). `options` maps names to `{description, values}` or
+  Binary tool output). `options` maps names to `{description, values}` or
   `{description, type: "integer", min, max}`; the harness shows them to
   agents and passes an agent's options through unchecked, so the plugin
   validates them.
@@ -50,7 +50,7 @@ definition) and `messages`:
 - `{role: "user", content, images}`, `images` being `{file, media_type,
   data}` with `data` the raw bytes (base64 in JSON)
 - `{role: "assistant", text, command, wait, call_id, opaque}`
-- `{role: "tool", call_id, content}`
+- `{role: "tool", call_id, content, stdout?}`
 
 The response is `{text, command, wait, usage: {input_tokens, output_tokens,
 cache_read_tokens, cache_write_tokens}, opaque}` or `{error: {message,
@@ -72,9 +72,11 @@ owner sees. `kind: "invalid_request"` (the provider rejected the request as
 malformed: a bad option, say) is not retried either: the run ends and the
 message goes to the agent's `ERROR` until a call succeeds.
 
-**Images.** Protocol 1 retains the optional `images` and `image_types`
-fields for compatibility. Inbox notifications carry only metadata and
-the daemon sends no images.
+**Binary tool output.** Optional `stdout` contains the complete binary
+stream in base64. The plugin decides how to present it. The text in
+`content` includes status, stderr and the journal path. Plugins can ignore
+`stdout`. Protocol 1 retains the legacy user `images` field. Inbox
+notifications carry only metadata.
 
 The daemon interprets the error kinds. The `usage` field is
 journaled and `caching` cached in `providers.json`, neither interpreted.

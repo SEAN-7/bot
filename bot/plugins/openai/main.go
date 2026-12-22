@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/SEAN-7/bot/internal/proto"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
+	"github.com/SEAN-7/bot/plugins/internal/toolimage"
 )
 
 type handler struct{ endpoint string }
@@ -30,6 +32,9 @@ func (handler) Describe() proto.DescribeResponse {
 		{Name: "OPENAI_API_KEY", Description: "OpenAI API key", Secret: true},
 		{Name: "OPENAI_MODELS", Description: "Comma-separated Responses model IDs with function calling, optionally id=context_tokens"},
 	}, Caching: "OpenAI caches matching prompt prefixes automatically without markers. Minimum length, lifetime and discounts depend on the model. Cached input is counted separately in cache_read_tokens. cache_write_tokens is always zero."}
+	for i := range d.Models {
+		d.Models[i].ImageTypes = []string{"image/png", "image/jpeg", "image/gif"}
+	}
 	if err != nil {
 		d.Error = &proto.Error{Message: err.Error()}
 	}
@@ -70,7 +75,15 @@ func requestBody(r proto.CompleteRequest) ([]byte, error) {
 			if prev.CallID == "" || m.CallID != localID {
 				return nil, fmt.Errorf("unmatched tool result")
 			}
-			input = append(input, object{"type": "function_call_output", "call_id": prev.CallID, "output": m.Content})
+			var output any = m.Content
+			if len(m.Stdout) > 0 {
+				if mime, note := toolimage.Type(m.Stdout); note != "" {
+					output = m.Content + "\n" + note
+				} else {
+					output = []object{{"type": "input_text", "text": m.Content}, {"type": "input_image", "image_url": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(m.Stdout)}}
+				}
+			}
+			input = append(input, object{"type": "function_call_output", "call_id": prev.CallID, "output": output})
 			prev.CallID = ""
 		default:
 			return nil, fmt.Errorf("unexpected message role %q", m.Role)
