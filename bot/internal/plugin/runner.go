@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -130,6 +131,20 @@ func (r *Runner) run(ctx context.Context, provider string, req, resp any) error 
 	}
 	if err := json.Unmarshal(stdout.Bytes(), resp); err != nil {
 		return fmt.Errorf("plugin %s: invalid response: %w", provider, err)
+	}
+	// Completion errors are agent-readable. Withhold messages echoing settings.
+	if c, ok := resp.(*proto.CompleteResponse); ok && c.Error != nil {
+		for _, v := range creds {
+			if v == "" {
+				continue
+			}
+			if strings.Contains(c.Error.Message, v) {
+				c.Error.Message = "[redacted]"
+			}
+			if strings.Contains(c.Error.Kind, v) && c.Error.Kind != proto.ErrContextOverflow && c.Error.Kind != proto.ErrInvalidRequest {
+				c.Error.Kind = ""
+			}
+		}
 	}
 	return nil
 }

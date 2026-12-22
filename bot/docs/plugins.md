@@ -60,6 +60,10 @@ assistant message and returned in later requests (reasoning blocks,
 signatures). A plugin returns at most one command and disables parallel
 tool calls.
 
+Completion error messages and kinds are visible to agents in their
+journals. Plugins must keep credentials and private diagnostics out of
+both fields, including when forwarding provider responses.
+
 **Error kinds.** A failed call without a `kind` is retried with backoff.
 `kind: "context_overflow"` (the request exceeds the model's context
 window, or the provider's request size limit) is not retried: the run ends
