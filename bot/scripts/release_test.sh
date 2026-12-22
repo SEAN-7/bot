@@ -25,6 +25,10 @@ sh scripts/release.sh 0.0.0-test --verify >/dev/null
 # Exercise the installer against a local release without touching the service.
 sed '/^main "\$@"$/d' install.sh >"$backup/functions"
 . "$backup/functions"
+for version in "" 0.4.1 0.8.9 0.9 corrupt; do
+	if supported_upgrade "$version"; then echo "accepted unsupported version $version" >&2; exit 1; fi
+done
+for version in 0.9.0 0.10.0 1.0.0; do supported_upgrade "$version"; done
 tmp=$backup
 git clone -q --no-hardlinks .. "$tmp/repo"
 cp install.sh "$tmp/repo/bot/"

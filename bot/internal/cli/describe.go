@@ -13,13 +13,13 @@ import (
 	"github.com/SEAN-7/bot/internal/proto"
 )
 
-// RefreshCache describes every installed plugin and writes the world-readable
+// refreshCache describes every installed plugin and writes the world-readable
 // cache the agent reads. Describe output carries no credentials.
-func RefreshCache(ctx context.Context, l layout.Layout, r *plugin.Runner) (plugin.ProvidersCache, error) {
+func refreshCache(ctx context.Context, l layout.Layout, r *plugin.Runner, out io.Writer) error {
 	cache := plugin.ProvidersCache{Providers: map[string]proto.DescribeResponse{}}
 	names, err := r.Installed()
 	if err != nil {
-		return cache, err
+		return err
 	}
 	for _, name := range names {
 		d, err := r.Describe(ctx, name)
@@ -29,28 +29,23 @@ func RefreshCache(ctx context.Context, l layout.Layout, r *plugin.Runner) (plugi
 		d.Settings = nil
 		cache.Providers[name] = d
 	}
-	data, _ := json.MarshalIndent(cache, "", "  ")
-	if err := os.MkdirAll(l.Lib, 0o755); err != nil {
-		return cache, err
-	}
-	temp := filepath.Join(l.Lib, ".providers.json.tmp")
-	if err := os.WriteFile(temp, append(data, '\n'), 0o644); err != nil {
-		return cache, err
-	}
-	os.Chmod(temp, 0o644)
-	return cache, os.Rename(temp, l.ProvidersCache())
-}
-
-// Describe refreshes the providers cache and prints it as indented JSON.
-func Describe(ctx context.Context, l layout.Layout, r *plugin.Runner, w io.Writer) error {
-	cache, err := RefreshCache(ctx, l, r)
-	if err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(cache, "", "  ")
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(w, "%s\n", data)
+	if err := os.MkdirAll(l.Lib, 0o755); err != nil {
+		return err
+	}
+	temp := filepath.Join(l.Lib, ".providers.json.tmp")
+	if err := os.WriteFile(temp, append(data, '\n'), 0o644); err != nil {
+		return err
+	}
+	os.Chmod(temp, 0o644)
+	if err := os.Rename(temp, l.ProvidersCache()); err != nil {
+		return err
+	}
+	if out != nil {
+		_, err = fmt.Fprintf(out, "Installed. Models:\n%s\n", data)
+	}
 	return err
 }

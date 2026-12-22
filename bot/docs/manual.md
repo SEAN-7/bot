@@ -41,9 +41,8 @@ or renames another's file), `inbox/processed/`, `agents/` and control
 directories 0750, and the notes it writes into your inbox and `config.json`
 0640. A file someone else wrote into your inbox has the mode they gave it.
 Where a name the harness uses already exists as a directory you own, it is
-left as it is; anything else of that name keeps you from starting. An
-`inbox/` directory from a release before 0.9.0 is moved to `inbox.0.8.0/`
-once, its pending files into your inbox.
+left as it is; anything else of that name keeps you from starting. Installations
+from before 0.9.0 need v0.9.0 to migrate the old inboxes first.
 
 ## Commands
 

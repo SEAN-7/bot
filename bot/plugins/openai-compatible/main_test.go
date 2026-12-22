@@ -55,6 +55,16 @@ func handlerFor(f *fakeServer) handler {
 	})
 }
 
+// Replay the message returned by the provider exactly as the daemon would.
+func assistant(t *testing.T, id, message string) proto.Message {
+	t.Helper()
+	r := parseResponse([]byte(`{"choices":[{"message":` + message + `}]}`))
+	if r.Error != nil {
+		t.Fatal(r.Error.Message)
+	}
+	return proto.Message{Role: "assistant", Text: r.Text, Command: r.Command, Wait: r.Wait, CallID: id, Opaque: r.Opaque}
+}
+
 func strp(s string) *string { return &s }
 
 const toolCallResponse = `{
@@ -237,9 +247,11 @@ func TestToolCallMapping(t *testing.T) {
 	f := newFake(t, 200, toolCallResponse)
 	req := baseRequest()
 	req.Messages = append(req.Messages,
-		proto.Message{Role: "assistant", Text: "Checking.", Command: strp("pwd"), CallID: "c1"},
+		assistant(t, "c1",
+			`{"role":"assistant","content":"Checking.","tool_calls":[{"id":"c1","type":"function","function":{"name":"sh","arguments":"{\"command\":\"pwd\"}"}}]}`),
 		proto.Message{Role: "tool", CallID: "c1", Content: "/home/agent\n[exit 0]"},
-		proto.Message{Role: "assistant", Command: strp(`echo "a\b"`), CallID: "c2"},
+		assistant(t, "c2",
+			`{"role":"assistant","content":null,"tool_calls":[{"id":"c2","type":"function","function":{"name":"sh","arguments":"{\"command\":\"echo \\\"a\\\\b\\\"\"}"}}]}`),
 		proto.Message{Role: "tool", CallID: "c2", Content: "a\\b"},
 	)
 	resp := handlerFor(f).Complete(context.Background(), req)
@@ -482,14 +494,16 @@ func TestInvalidRequestKind(t *testing.T) {
 }
 
 // The sh call's wait argument passes through unchanged in both directions,
-// and a call without one is rebuilt exactly as before wait existed.
+// and a call without one stays unchanged.
 func TestWaitArgument(t *testing.T) {
 	f := newFake(t, 200, `{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"x","type":"function","function":{"name":"sh","arguments":"{\"command\":\"make\",\"wait\":600}"}}]}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
 	req := baseRequest()
 	req.Messages = append(req.Messages,
-		proto.Message{Role: "assistant", Command: strp("make"), Wait: json.RawMessage(`600`), CallID: "c1"},
+		assistant(t, "c1",
+			`{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"sh","arguments":"{\"command\":\"make\",\"wait\":600}"}}]}`),
 		proto.Message{Role: "tool", CallID: "c1", Content: "ok"},
-		proto.Message{Role: "assistant", Command: strp("ls"), CallID: "c2"},
+		assistant(t, "c2",
+			`{"role":"assistant","content":null,"tool_calls":[{"id":"c2","type":"function","function":{"name":"sh","arguments":"{\"command\":\"ls\"}"}}]}`),
 		proto.Message{Role: "tool", CallID: "c2", Content: "ok"},
 	)
 	resp := handlerFor(f).Complete(context.Background(), req)
@@ -512,5 +526,17 @@ func TestDescribeCaching(t *testing.T) {
 	d := testHandler(map[string]string{"OPENAI_MODELS": "a"}).Describe()
 	if !strings.Contains(d.Caching, "no cache markers") || !strings.Contains(d.Caching, "cache_write_tokens is always 0") {
 		t.Fatalf("caching %q", d.Caching)
+	}
+}
+
+func TestMissingHistory(t *testing.T) {
+	f := newFake(t, 200, toolCallResponse)
+	for _, raw := range []string{"", "null", `{"role":"assistant"}`, `{"tool_calls":[null]}`} {
+		req := baseRequest()
+		req.Messages = append(req.Messages, proto.Message{Role: "assistant", Command: strp("pwd"), CallID: "1", Opaque: json.RawMessage(raw)})
+		resp := handlerFor(f).Complete(context.Background(), req)
+		if resp.Error == nil || resp.Error.Kind != proto.ErrInvalidRequest || len(f.paths) != 0 {
+			t.Fatalf("history %q: %+v", raw, resp)
+		}
 	}
 }

@@ -1,5 +1,5 @@
 // Package daemon runs one loop per agent: every agent admitted from a
-// control directory in the tree below root, each with its own pool user.
+// control directory in the tree below root, each with its own Unix user.
 package daemon
 
 import (
@@ -12,7 +12,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,6 +104,11 @@ type daemon struct {
 
 func Run(ctx context.Context, cfg Config) error {
 	syscall.Umask(0o022)
+	if _, err := os.Lstat(filepath.Join(cfg.Lib, "pool.json")); err == nil {
+		return errors.New("legacy pool.json: complete the upgrade with v0.9.0 first")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if err := cfg.checkRestore(); err != nil {
 		return fmt.Errorf("restore check: %w", err)
 	}
@@ -137,11 +141,6 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	if err := os.Chmod(cfg.Inboxes(), 0o711); err != nil {
 		return err
-	}
-	// Nothing else is safe to run on a half-migrated passwd: the service
-	// restarts and tries again.
-	if err := migratePool(cfg, cfg.System); err != nil {
-		return fmt.Errorf("pool.json: %w", err)
 	}
 	d.runner = &plugin.Runner{PluginDir: cfg.Plugins(), CredDir: cfg.Credentials(), User: providerCred, Timeout: 15 * time.Minute, Stderr: os.Stderr}
 	ticker := time.NewTicker(cfg.Poll)
@@ -337,9 +336,7 @@ func (d *daemon) reconcile() {
 }
 
 // childID is the identity of the agent at ctrl, a control directory of
-// parent: its path from root, main or main/agents/research. It keys
-// journals, the pool and deliveries, so a child's journals sit inside its
-// parent's journal directory whichever pool user holds the parent.
+// parent, such as main or main/agents/research. It also keys journals.
 func (d *daemon) childID(parent *agent, ctrl string) string {
 	return joinID(parent.id, filepath.Base(ctrl))
 }
@@ -384,7 +381,6 @@ func controlDirs(a *agent) ([]string, error) {
 			ctrls = append(ctrls, filepath.Join(dir, e.Name))
 		}
 	}
-	sort.Strings(ctrls)
 	return ctrls, nil
 }
 

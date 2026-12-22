@@ -112,6 +112,7 @@ func (c *Client) call(req request) (response, error) {
 	return resp, nil
 }
 
+// List preserves the filename order of os.ReadDir.
 func (c *Client) List(dir string) ([]Entry, error) {
 	resp, err := c.call(request{Op: "list", Path: dir})
 	return resp.Entries, err

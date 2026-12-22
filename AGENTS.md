@@ -32,7 +32,8 @@ when changing the site).
 - Deploy to the VM (SSH host `bot`) by running the release's `install.sh`
   there; on an existing installation it upgrades in place and keeps the
   agents' files, journals and credentials. An installation older than 0.4.1
-  upgrades with the v0.4.1 `install.sh` first.
+  upgrades with the v0.4.1 `install.sh` first. All pre-0.9.0 installations
+  must complete the v0.9.0 user and inbox migration before upgrading further.
 - Verify service health after deploying (`systemctl is-active agent`,
   `journalctl -u agent`) with read-only checks.
 - Keep the cached prompt prefix stable: the system prompt, the `sh` tool

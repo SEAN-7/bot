@@ -39,9 +39,10 @@ func (a *agent) logf(format string, args ...any) {
 // installed provider and one of its models. No plugin runs. A config error
 // is reported once per distinct error, and the agent waits until the file
 // changes.
-func (a *agent) gate() (plugin.Config, proto.DescribeResponse, bool) {
+func (a *agent) gate() (plugin.Config, proto.Model, bool) {
 	d := a.d
 	var cfg plugin.Config
+	var model proto.Model
 	var providers map[string]proto.DescribeResponse
 	data, size, err := a.fs.Read(filepath.Join(a.home, "config.json"), configLimit)
 	if err == nil && size > int64(len(data)) {
@@ -54,7 +55,7 @@ func (a *agent) gate() (plugin.Config, proto.DescribeResponse, bool) {
 		providers, err = plugin.LoadProviders(d.cfg.ProvidersCache())
 	}
 	if err == nil {
-		err = plugin.Validate(cfg, providers)
+		model, err = plugin.Validate(cfg, providers)
 	}
 	if err != nil {
 		text := MsgConfigPrefix + err.Error()
@@ -65,13 +66,13 @@ func (a *agent) gate() (plugin.Config, proto.DescribeResponse, bool) {
 			}
 		}
 		a.reportError(text)
-		return cfg, proto.DescribeResponse{}, false
+		return cfg, model, false
 	}
-	return cfg, providers[cfg.Provider], true
+	return cfg, model, true
 }
 
 func (a *agent) run(ctx context.Context) {
-	cfg, describe, ok := a.gate()
+	cfg, model, ok := a.gate()
 	if !ok {
 		return
 	}
@@ -92,7 +93,7 @@ func (a *agent) run(ctx context.Context) {
 	}
 	j, err := journal.Create(jdir, time.Now(), a.gid())
 	a.checkJournal(err)
-	if reason := a.steps(ctx, j, cfg, plugin.ImageTypes(describe, cfg.Model), owner); reason != "" {
+	if reason := a.steps(ctx, j, cfg, model.ImageTypes, owner); reason != "" {
 		a.checkJournal(j.End(reason))
 	} else {
 		a.checkJournal(j.Close()) // daemon shutdown: left unclean so recovery resumes the agent
@@ -291,7 +292,7 @@ func (a *agent) command(ctx context.Context, command string, wait time.Duration)
 		return shell.Result{}, nil, fmt.Errorf("look up user %s: %w", a.userName(), err)
 	}
 	result, err := shell.Run(ctx, command, shell.Options{
-		Dir: a.home, Home: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait,
+		Dir: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait,
 	})
 	return result, a.endStrays(cred), err
 }

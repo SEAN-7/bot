@@ -14,7 +14,7 @@ import (
 
 func opts(t *testing.T, timeout time.Duration) Options {
 	dir := t.TempDir()
-	return Options{Dir: dir, Home: dir, Env: Env(dir, "agent", os.Getuid()), Timeout: timeout}
+	return Options{Dir: dir, Env: Env(dir, "agent", os.Getuid()), Timeout: timeout}
 }
 
 func TestRunCapturesOutputAndExit(t *testing.T) {
@@ -35,7 +35,7 @@ func TestRunUsesHomeAndDir(t *testing.T) {
 	}
 	real, _ := filepath.EvalSymlinks(o.Dir)
 	lines := strings.Split(strings.TrimSpace(r.Output), "\n")
-	if len(lines) != 2 || lines[0] != real || lines[1] != o.Home {
+	if len(lines) != 2 || lines[0] != real || lines[1] != o.Dir {
 		t.Fatalf("got %q", r.Output)
 	}
 }

@@ -35,10 +35,8 @@ func ParseConfig(data []byte) (Config, error) {
 	return c, nil
 }
 
-// Validate checks that the config names an installed provider and one of
-// its models, against the providers cache. Options are passed to the
-// provider as they are; the plugin judges them.
-func Validate(c Config, providers map[string]proto.DescribeResponse) error {
+// Validate returns the configured model from the cache. The plugin judges options.
+func Validate(c Config, providers map[string]proto.DescribeResponse) (proto.Model, error) {
 	d, ok := providers[c.Provider]
 	if !ok {
 		installed := make([]string, 0, len(providers))
@@ -46,24 +44,14 @@ func Validate(c Config, providers map[string]proto.DescribeResponse) error {
 			installed = append(installed, p)
 		}
 		sort.Strings(installed)
-		return fmt.Errorf("unknown provider %q (installed: %s)", c.Provider, strings.Join(installed, ", "))
+		return proto.Model{}, fmt.Errorf("unknown provider %q (installed: %s)", c.Provider, strings.Join(installed, ", "))
 	}
 	var ids []string
 	for _, m := range d.Models {
 		if m.ID == c.Model {
-			return nil
+			return m, nil
 		}
 		ids = append(ids, m.ID)
 	}
-	return fmt.Errorf("unknown model %q for provider %q (available: %s)", c.Model, c.Provider, strings.Join(ids, ", "))
-}
-
-// ImageTypes lists the image media types the model accepts, none if unknown.
-func ImageTypes(d proto.DescribeResponse, model string) []string {
-	for _, m := range d.Models {
-		if m.ID == model {
-			return m.ImageTypes
-		}
-	}
-	return nil
+	return proto.Model{}, fmt.Errorf("unknown model %q for provider %q (available: %s)", c.Model, c.Provider, strings.Join(ids, ", "))
 }

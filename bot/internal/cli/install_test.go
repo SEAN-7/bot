@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,9 +48,7 @@ func replayPrompt(t *testing.T, asked *[]string) (func(proto.Setting) (string, e
 	script := filepath.Join(t.TempDir(), "script.jsonl")
 	os.WriteFile(script, []byte(`{"models":[{"id":"replay-1","context_tokens":1000}]}`+"\n"), 0o644)
 	return func(s proto.Setting) (string, error) {
-		if asked != nil {
-			*asked = append(*asked, s.Name)
-		}
+		*asked = append(*asked, s.Name)
 		if s.Name == "REPLAY_SCRIPT" {
 			return script, nil
 		}
@@ -65,6 +61,8 @@ func TestInstallWritesPluginAndCreds(t *testing.T) {
 	var asked []string
 	prompt, script := replayPrompt(t, &asked)
 	opts, dir := installOptions(t, prompt)
+	var out strings.Builder
+	opts.Output = &out
 	if err := Install(context.Background(), "replay", file, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +78,10 @@ func TestInstallWritesPluginAndCreds(t *testing.T) {
 	}
 	if !fileContains(t, opts.Layout.ProvidersCache(), "replay-1") {
 		t.Fatal("cache not refreshed")
+	}
+	cache, err := os.ReadFile(opts.Layout.ProvidersCache())
+	if err != nil || out.String() != "Installed. Models:\n"+string(cache) {
+		t.Fatal("printed catalogue differs from cache")
 	}
 	// Reinstalling keeps existing settings without asking again.
 	asked = nil
@@ -99,40 +101,14 @@ func TestInstallRefusesBadName(t *testing.T) {
 	}
 }
 
-// A plugin installs from an http(s) URL as from a file: the binary is
-// fetched, installed for the provider group, described, and its settings
-// asked for. A failed fetch installs nothing.
-func TestInstallFromURL(t *testing.T) {
-	bin := buildReplay(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/plugin-replay-linux-amd64" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Write(bin)
-	}))
-	defer srv.Close()
-	prompt, script := replayPrompt(t, nil)
-	opts, dir := installOptions(t, prompt)
-	if err := Install(context.Background(), "replay", srv.URL+"/plugin-replay-linux-amd64", opts); err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Stat(filepath.Join(dir, "replay")); err != nil || info.Mode().Perm() != 0o750 {
-		t.Fatalf("plugin %v %v", info, err)
-	}
-	if !fileContains(t, filepath.Join(opts.Layout.Credentials(), "replay.env"), "REPLAY_SCRIPT="+script) {
-		t.Fatal("settings not written")
-	}
-	if !fileContains(t, opts.Layout.ProvidersCache(), "replay-1") {
-		t.Fatal("cache not refreshed")
-	}
-	opts, dir = installOptions(t, prompt)
-	err := Install(context.Background(), "replay", srv.URL+"/missing", opts)
-	if err == nil || !strings.Contains(err.Error(), "404") {
-		t.Fatalf("missing URL: %v", err)
+func TestInstallRequiresLocalFile(t *testing.T) {
+	opts, dir := installOptions(t, nil)
+	err := Install(context.Background(), "replay", "https://example.invalid/plugin", opts)
+	if !os.IsNotExist(err) {
+		t.Fatalf("expected local file error, got %v", err)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
-		t.Fatalf("installed despite the failed fetch: %v", entries)
+		t.Fatal("installed a missing plugin")
 	}
 }
 

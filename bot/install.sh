@@ -63,6 +63,11 @@ download() {
 	fi
 }
 
+# v0.9.0 converts the old user pool and inboxes.
+supported_upgrade() {
+	printf '%s\n' "$1" | awk -F. '/^[0-9]+\.[0-9]+\.[0-9]+$/ && ($1 > 0 || $2 >= 9) { ok = 1 } END { exit !ok }'
+}
+
 main() {
 	offline=
 	staging=no
@@ -118,15 +123,11 @@ main() {
 		die "restore the staged image first"
 	fi
 
-	# An upgrade comes from 0.4.1 or later, by the version it recorded. An
-	# earlier release, or an installation that recorded none, upgrades with
-	# the v0.4.1 install.sh first, which records it; this one stops before
-	# changing anything.
 	if [ "$upgrade" = yes ]; then
 		installed=$(head -n 1 /var/lib/agent/version 2>/dev/null || true)
-		printf '%s\n' "$installed" | awk -F. '/^[0-9]+\.[0-9]+\.[0-9]+$/ && ($1 > 0 || $2 > 4 || ($2 == 4 && $3 >= 1)) { ok = 1 } END { exit !ok }' ||
-			die "this machine runs ${installed:+v$installed, }a release before 0.4.1; upgrade with the v0.4.1 install.sh first"
+		supported_upgrade "$installed" || die "upgrade through v0.9.0 first. For unversioned or pre-0.4.1 installs, start with v0.4.1"
 	fi
+	[ ! -e /var/lib/agent/pool.json ] || die "complete the v0.9.0 user migration before upgrading"
 
 	# A subagent reaches its owner's inbox through an ACL: the daemon runs
 	# setfacl, from the acl package, at every admission.

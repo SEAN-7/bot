@@ -2,12 +2,10 @@
 
 A provider plugin gives the harness model access. It is one executable
 that speaks the protocol below; the harness has no provider code of its
-own. Root installs a plugin from a file or a URL, trusting it as it would
-any package:
+own. Root installs a trusted local file. Verify its source before installation.
 
 ```bash
 sudo agent provider install NAME /path/to/plugin
-sudo agent provider install NAME https://example.org/plugin-linux-amd64
 ```
 
 The command installs the binary as `/etc/agent/plugins/NAME` (root-owned,
@@ -57,7 +55,9 @@ cache_read_tokens, cache_write_tokens}, opaque}` or `{error: {message,
 kind}}`. `wait` is the model's argument passed through unchanged (absent
 means the default). The daemon assigns `call_id`; `opaque` is stored on the
 assistant message and returned in later requests (reasoning blocks,
-signatures). A plugin returns at most one command and disables parallel
+signatures). The Anthropic and OpenAI-compatible plugins require their
+original assistant history in `opaque`. Missing history returns
+`invalid_request` before any HTTP request. A plugin returns at most one command and disables parallel
 tool calls.
 
 Completion error messages and kinds are visible to agents in their

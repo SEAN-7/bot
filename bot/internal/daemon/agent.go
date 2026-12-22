@@ -17,13 +17,13 @@ import (
 // directory in its parent's home (RootHome for root's children).
 type agent struct {
 	d      *daemon
-	id     string       // the path from root (main, main/agents/research), "" for root: keys journals, pool and deliveries
+	id     string       // the path from root (main, main/agents/research), "" for root
 	name   string       // the id, or "root", in the service log
 	home   string       // RootHome for root
 	inbox  string       // the inbox directory, outside the home; "" for root, which has none
 	ctrl   string       // the real control directory, in the parent's home; "" for root
 	ctrlID fileID       // ctrl as admitted: a directory created again there is another agent
-	user   string       // a pool user, or cfg.RootUser for root
+	user   string       // a Unix user, or cfg.RootUser for root
 	parent *agent       // nil for root
 	fs     *fsio.Client // runs as user: every access to home goes through it
 	cancel context.CancelCauseFunc
@@ -95,7 +95,7 @@ func (a *agent) loop(ctx context.Context) {
 		if !ready {
 			ready = a.recover()
 		}
-		if names, err := a.pending(); ready && err == nil && len(names) > 0 {
+		if ready && a.pending() {
 			a.run(ctx)
 		}
 		select {
