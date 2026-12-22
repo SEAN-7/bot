@@ -15,7 +15,7 @@ this look.
 - **The machine speaks mono; people read sans.** Martian Mono for everything
   the system says and for the site's frame; Instrument Sans only for running
   prose in the docs.
-- **No JavaScript except the optional home-page mascot, no external
+- **Static build only. No JavaScript except the optional home-page mascot, no external
   requests.** Fonts are served from the site; the mascot is specified in
   `MASCOT.md`, and every page is complete without it.
 
@@ -109,3 +109,10 @@ under 800px the mascot moves above the headline at 240×240px.
 ### Favicon
 
 A 16×16 SVG: `--bg` rounded square with a mint block cursor.
+
+## Hosted home
+
+The cloud server keeps the header and swarm mounted. The terminal example
+becomes the signup action, then billing, provider setup and chat occupy
+the same column. Mint also marks the primary action. Conversation text
+uses Instrument Sans. Clerk supplies account and billing controls.
