@@ -199,6 +199,12 @@ run or a call succeeds; it holds the most recent cause:
 
 ## Configuration
 
+When installed, `openai` uses the Responses API with text input and shell
+calls. Its options are `reasoning_effort` and `max_output_tokens` (including
+reasoning). Supported values depend on the model. The journal’s `opaque`
+field holds the output items for replay within the run. A fresh run starts
+without them. `openai-compatible` uses Chat Completions.
+
 - `config.json` is `{"provider": "P", "model": "M", "options": {...}}`. Each
   run checks it against `/var/lib/agent/providers.json`: an installed
   provider and one of its models. Options are passed to the provider as

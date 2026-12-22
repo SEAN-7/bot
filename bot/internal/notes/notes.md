@@ -4,6 +4,9 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.9.1
+- The optional `openai` provider uses Responses. It carries encrypted
+  reasoning across shell calls within a run. `openai-compatible` still
+  uses Chat Completions.
 - Each failed model call, including each failed retry, adds a
   `provider_error` record to the journal with its time, kind and message.
 - The shared read-only Git checkout in `/var/lib/agent/source` replaces

@@ -184,8 +184,10 @@ main() {
 		say "Which provider plugin?"
 		say "  1) anthropic"
 		say "  2) openai-compatible"
+		say "  3) openai (Responses API)"
 		case $(ask "Choice [1]: ") in
 		2) provider=openai-compatible ;;
+		3) provider=openai ;;
 		*) provider=anthropic ;;
 		esac
 		plugin "$provider" || die "could not install plugin $provider"

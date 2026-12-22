@@ -16,6 +16,7 @@ sh scripts/release.sh 0.0.0-test >/dev/null
 cp dist/SHA256SUMS "$backup/first"
 grep -q '^VERSION=0.0.0-test$' install.sh
 grep -q '^SHA_plugin_openai_compatible_linux_arm64=' install.sh
+grep -q '^SHA_plugin_openai_linux_arm64=' install.sh
 sh scripts/release.sh 0.0.0-test >/dev/null
 cmp "$backup/first" dist/SHA256SUMS || { echo "builds are not reproducible" >&2; exit 1; }
 
