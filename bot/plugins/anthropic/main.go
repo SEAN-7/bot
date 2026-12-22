@@ -87,6 +87,7 @@ import (
 	"strings"
 
 	"github.com/SEAN-7/bot/internal/proto"
+	"github.com/SEAN-7/bot/plugins/internal/toolimage"
 )
 
 const (
@@ -123,9 +124,7 @@ const (
 	imageMaxEdge  = 8000
 )
 
-// imageNote returns "" when the API will take img, or the text block that
-// replaces it: the daemon sends any file of a declared type unchecked, and
-// a request the API rejects would cost the whole run.
+// imageNote checks images from legacy protocol 1 user messages.
 func imageNote(img proto.Image) string {
 	if len(img.Data) > imageMaxBytes {
 		return fmt.Sprintf("[image not shown: %d bytes is over 5 MiB. File: %s]", len(img.Data), img.File)
@@ -254,7 +253,7 @@ type toolUseBlock struct {
 type toolResultBlock struct {
 	Type      string `json:"type"`
 	ToolUseID string `json:"tool_use_id"`
-	Content   string `json:"content"`
+	Content   any    `json:"content"`
 }
 
 type apiMessage struct {
@@ -512,7 +511,19 @@ func buildMessages(in []proto.Message) ([]apiMessage, error) {
 			if mapped, ok := toolIDs[id]; ok {
 				id = mapped
 			}
-			add("user", mustJSON(toolResultBlock{Type: "tool_result", ToolUseID: id, Content: m.Content}))
+			var content any = m.Content
+			if len(m.Stdout) > imageMaxBytes {
+				content = m.Content + "\n[image exceeds 5 MiB; resize before viewing]"
+			} else if len(m.Stdout) > 0 {
+				if mime, note := toolimage.Type(m.Stdout); note != "" {
+					content = m.Content + "\n" + note
+				} else {
+					content = []any{textBlock{Type: "text", Text: m.Content}, imageBlock{Type: "image", Source: imageSource{
+						Type: "base64", MediaType: mime, Data: base64.StdEncoding.EncodeToString(m.Stdout),
+					}}}
+				}
+			}
+			add("user", mustJSON(toolResultBlock{Type: "tool_result", ToolUseID: id, Content: content}))
 		default:
 			return nil, fmt.Errorf("message %d: unknown role %q", i, m.Role)
 		}

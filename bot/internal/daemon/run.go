@@ -26,7 +26,6 @@ const (
 
 type recorder interface {
 	Record(typ string, fields map[string]any) error
-	Attach(ext string, data []byte) (string, error)
 }
 
 func (a *agent) logf(format string, args ...any) {
@@ -37,7 +36,7 @@ func (a *agent) logf(format string, args ...any) {
 // installed provider and one of its models. No plugin runs. A config error
 // is reported once per distinct error, and the agent waits until the file
 // changes.
-func (a *agent) gate() (plugin.Config, proto.DescribeResponse, bool) {
+func (a *agent) gate() (plugin.Config, bool) {
 	d := a.d
 	var cfg plugin.Config
 	var providers map[string]proto.DescribeResponse
@@ -63,13 +62,13 @@ func (a *agent) gate() (plugin.Config, proto.DescribeResponse, bool) {
 			}
 		}
 		a.reportError(text)
-		return cfg, proto.DescribeResponse{}, false
+		return cfg, false
 	}
-	return cfg, providers[cfg.Provider], true
+	return cfg, true
 }
 
 func (a *agent) run(ctx context.Context) {
-	cfg, describe, ok := a.gate()
+	cfg, ok := a.gate()
 	if !ok {
 		return
 	}
@@ -93,7 +92,7 @@ func (a *agent) run(ctx context.Context) {
 		a.logf("journal: %v", err)
 		return
 	}
-	if reason := a.steps(ctx, j, cfg, plugin.ImageTypes(describe, cfg.Model), owner); reason != "" {
+	if reason := a.steps(ctx, j, cfg, owner); reason != "" {
 		j.End(reason)
 	} else {
 		j.Close() // daemon shutdown: left unclean so recovery resumes the agent
@@ -118,7 +117,7 @@ func (a *agent) readSegment(name string) string {
 	return strings.ToValidUTF8(string(data), "�")
 }
 
-func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config, imageTypes []string, owner string) string {
+func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config, owner string) string {
 	d := a.d
 	j.Record("start", map[string]any{"agent": a.id, "config": cfg, "version": d.cfg.Version})
 	if err := a.fs.Symlink(d.cfg.JournalDir(a.id), filepath.Join(a.home, "journal")); err != nil {
@@ -137,16 +136,18 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		}
 	}
 	system := []proto.Segment{{Text: SystemPrompt + ownerSegment(owner)}, {Text: a.readSegment("README.md")}}
-	records, shown, err := a.collectInbox(j, imageTypes)
+	records, err := a.collectInbox(j)
 	if err != nil {
 		a.logf("inbox: %v", err)
 		j.Record("note", map[string]any{"text": "inbox: " + err.Error()})
-		return "error"
+		if len(records) == 0 {
+			return "error"
+		}
 	}
 	if len(records) == 0 {
 		return "empty" // the files vanished after the wake-up; nothing to say
 	}
-	messages := []proto.Message{{Role: "user", Content: encodeRecords(records), Images: shown}}
+	messages := []proto.Message{{Role: "user", Content: encodeRecords(records)}}
 	for n := 1; ; n++ {
 		resp, err := a.complete(ctx, j, cfg, system, messages)
 		if plugin.IsContextOverflow(err) {
@@ -182,20 +183,31 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		wait := commandWait(msg.Wait, d.cfg.CommandWait, d.cfg.MaxCommandWait)
 		result, killed, runErr := a.command(ctx, *msg.Command, wait)
 		content := a.toolContent(result, runErr, wait, killed)
-		j.Record("result", map[string]any{"call_id": callID, "wait": seconds(wait), "exit_code": result.ExitCode, "timed_out": result.TimedOut, "output": content})
+		fields := map[string]any{"call_id": callID, "wait": seconds(wait), "exit_code": result.ExitCode, "timed_out": result.TimedOut}
+		if len(result.Binary) > 0 {
+			if path, err := j.SaveOutput(n, result.Binary); err != nil {
+				content += "\n[binary stdout omitted: journal write failed]"
+				a.logf("binary stdout: %v", err)
+				result.Binary = nil
+			} else {
+				fields["stdout"] = path
+				content += fmt.Sprintf("\n[binary stdout: %d bytes, journal copy: %s]", len(result.Binary), path)
+			}
+		}
+		fields["output"] = content
+		j.Record("result", fields)
 		if ctx.Err() != nil {
 			return a.stopReason(ctx)
 		}
-		messages = append(messages, proto.Message{Role: "tool", CallID: callID, Content: content})
+		messages = append(messages, proto.Message{Role: "tool", CallID: callID, Content: content, Stdout: result.Binary})
 		var more []inboxRecord
-		var moreImages []proto.Image
 		if !d.draining() { // during a stop, new messages wait for the next daemon
-			if more, moreImages, err = a.collectInbox(j, imageTypes); err != nil {
+			if more, err = a.collectInbox(j); err != nil {
 				a.logf("inbox: %v", err)
 			}
 		}
 		if len(more) > 0 {
-			messages = append(messages, proto.Message{Role: "user", Content: encodeRecords(more), Images: moreImages})
+			messages = append(messages, proto.Message{Role: "user", Content: encodeRecords(more)})
 		}
 	}
 }
@@ -294,7 +306,7 @@ func (a *agent) command(ctx context.Context, command string, wait time.Duration)
 		return shell.Result{}, nil, fmt.Errorf("look up user %s: %w", a.userName(), err)
 	}
 	result, err := shell.Run(ctx, command, shell.Options{
-		Dir: a.home, Home: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait,
+		Dir: a.home, Home: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait, BinaryStdout: true,
 	})
 	return result, a.endStrays(cred), err
 }

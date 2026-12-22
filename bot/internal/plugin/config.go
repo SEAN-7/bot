@@ -57,13 +57,3 @@ func Validate(c Config, providers map[string]proto.DescribeResponse) error {
 	}
 	return fmt.Errorf("unknown model %q for provider %q (available: %s)", c.Model, c.Provider, strings.Join(ids, ", "))
 }
-
-// ImageTypes lists the image media types the model accepts, none if unknown.
-func ImageTypes(d proto.DescribeResponse, model string) []string {
-	for _, m := range d.Models {
-		if m.ID == model {
-			return m.ImageTypes
-		}
-	}
-	return nil
-}

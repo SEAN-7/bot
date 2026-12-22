@@ -7,6 +7,7 @@ package fsio
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -95,7 +96,7 @@ func handle(req request) (response, error) {
 			entries = append(entries, entry(info))
 		}
 		return response{Entries: entries}, nil
-	case "read":
+	case "read", "digest":
 		// Non-blocking open: a FIFO planted by the agent must not hang the
 		// helper. Never through a link: another user may create files
 		// where the helper reads (an inbox), and a link there must not
@@ -111,6 +112,23 @@ func handle(req request) (response, error) {
 		}
 		if !info.Mode().IsRegular() {
 			return response{}, errors.New(req.Path + ": not a regular file")
+		}
+		if req.Op == "digest" {
+			// Bound the read even if a writer keeps appending. Never send
+			// the file body over the helper pipe.
+			e := entry(info)
+			h := sha256.New()
+			if _, err := io.CopyN(h, f, e.Size); err != nil {
+				return response{}, err
+			}
+			after, err := f.Stat()
+			if err != nil {
+				return response{}, err
+			}
+			if after.Size() != e.Size || !after.ModTime().Equal(info.ModTime()) || after.Mode() != info.Mode() || owner(after) != e.UID {
+				return response{}, errors.New("file changed during collection")
+			}
+			return response{Data: h.Sum(nil), Entry: &e}, nil
 		}
 		data, err := io.ReadAll(io.LimitReader(f, req.Limit))
 		return response{Data: data, Size: info.Size()}, err

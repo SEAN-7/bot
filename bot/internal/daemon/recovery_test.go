@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"testing"
@@ -9,9 +10,11 @@ import (
 	"github.com/SEAN-7/bot/internal/journal"
 )
 
+func digest(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
+
 func inboxRecordFrom(records []map[string]any, content string) string {
 	for _, r := range records {
-		if r["type"] == "inbox" && r["content"] == content {
+		if r["type"] == "inbox" && r["sha256"] == digest(content) {
 			return r["from"].(string)
 		}
 	}
@@ -33,7 +36,7 @@ func TestCrashRecovery(t *testing.T) {
 	found := false
 	note := fmt.Sprintf(MsgInterruptedFmt, w.Path())
 	for _, r := range records {
-		if r["type"] == "inbox" && strings.HasSuffix(r["file"].(string), "-interrupted.md") && r["content"] == note+"\n" {
+		if r["type"] == "inbox" && strings.HasSuffix(r["file"].(string), "-interrupted.md") && r["sha256"] == digest(note+"\n") {
 			found = true
 		}
 	}

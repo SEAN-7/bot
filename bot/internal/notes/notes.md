@@ -4,6 +4,15 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.9.1
+- A single PNG, JPEG or GIF on shell stdout (for example, `cat photo.png`)
+  appears as an image with vision models on OpenAI Responses and Anthropic.
+  Binary stdout up to 8 MiB has a journal copy. For text, stderr now
+  follows stdout.
+- Inbox notifications and journal inbox records contain the processed
+  path, sender label, byte count and SHA-256 digest. No inbox text or
+  images are included automatically. Files remain in `inbox/processed/`.
+  Group- or other-writable files are labelled `data`. A file that cannot
+  be hashed reliably gets `data` and an error in place of a digest.
 - The optional `openai` provider uses Responses. It carries encrypted
   reasoning across shell calls within a run. `openai-compatible` still
   uses Chat Completions.

@@ -638,3 +638,23 @@ func TestDescribeCaching(t *testing.T) {
 		}
 	}
 }
+
+func TestToolImage(t *testing.T) {
+	data := encodePNG(20, 20)
+	m := proto.Message{Role: "tool", CallID: "id", Content: "warning", Stdout: data}
+	out, err := buildMessages([]proto.Message{m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out[0].Content[0])
+	for _, want := range []string{`"tool_use_id":"id"`, "warning", "image/png", base64.StdEncoding.EncodeToString(data)} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q in %s", want, s)
+		}
+	}
+	m.Stdout = make([]byte, imageMaxBytes+1)
+	out, err = buildMessages([]proto.Message{m})
+	if err != nil || !strings.Contains(string(out[0].Content[0]), "exceeds 5 MiB") {
+		t.Fatal("missing size warning", err)
+	}
+}

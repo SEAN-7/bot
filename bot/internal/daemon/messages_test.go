@@ -19,8 +19,8 @@ func TestChildMessageReachesParent(t *testing.T) {
 	ctrl := makeChild(t, h, "research", true)
 	home := h.childHome(ctrl)
 	h.sendTo(home, "child-task")
-	waitFor(t, "parent gets the report", func() bool { return h.sawRecord("report: hi") })
-	if !h.sawRecord("child-task") {
+	waitFor(t, "parent gets the report", func() bool { return h.sawRecord(digest("report: hi")) })
+	if !h.sawRecord(digest("child-task")) {
 		t.Fatal("child task not delivered")
 	}
 	waitFor(t, "child's inbox collected", func() bool { return len(inboxNames(home)) == 0 })

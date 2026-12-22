@@ -36,6 +36,7 @@ type Image struct {
 type Message struct {
 	Role    string          `json:"role"`
 	Content string          `json:"content,omitempty"`
+	Stdout  []byte          `json:"stdout,omitempty"` // binary tool output, base64 in JSON
 	Images  []Image         `json:"images,omitempty"`
 	Text    string          `json:"text,omitempty"`
 	Command *string         `json:"command,omitempty"`
@@ -131,7 +132,7 @@ type DescribeResponse struct {
 func ShTool() Tool {
 	return Tool{
 		Name:        "sh",
-		Description: "Run a shell command on this machine as your user, in your home directory. Returns combined output and exit status. A command still running after its wait is killed.",
+		Description: "Run a shell command on this machine as your user, in your home directory. Returns stdout, stderr and exit status. With a vision plugin, cat a PNG, JPEG or GIF alone to see it as an image. A command still running after its wait is killed.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"The command to run"},"wait":{"type":"integer","description":"Seconds to wait for the command before killing it. Default 120, maximum 600."}},"required":["command"]}`),
 	}
 }

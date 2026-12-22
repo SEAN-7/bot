@@ -35,7 +35,7 @@ credentials) returns:
 - `models`: `{id, context_tokens, image_types, options}`. `context_tokens`
   is the context window where known, for agents choosing a model.
   `image_types` lists the image media types the plugin takes (see
-  Images). `options` maps names to `{description, values}` or
+  Binary tool output). `options` maps names to `{description, values}` or
   `{description, type: "integer", min, max}`; the harness shows them to
   agents and passes an agent's options through unchecked, so the plugin
   validates them.
@@ -50,7 +50,7 @@ definition) and `messages`:
 - `{role: "user", content, images}`, `images` being `{file, media_type,
   data}` with `data` the raw bytes (base64 in JSON)
 - `{role: "assistant", text, command, wait, call_id, opaque}`
-- `{role: "tool", call_id, content}`
+- `{role: "tool", call_id, content, stdout?}`
 
 The response is `{text, command, wait, usage: {input_tokens, output_tokens,
 cache_read_tokens, cache_write_tokens}, opaque}` or `{error: {message,
@@ -72,14 +72,13 @@ owner sees. `kind: "invalid_request"` (the provider rejected the request as
 malformed: a bad option, say) is not retried either: the run ends and the
 message goes to the agent's `ERROR` until a call succeeds.
 
-**Images.** The harness shows the model any inbox file whose detected
-media type is in the model's `image_types`, bytes unchanged, and checks
-nothing else. The plugin applies its provider's limits: where an image is
-too large, undecodable or otherwise unacceptable, it replaces the image
-with a text block saying so and naming the file, so the request still goes
-through and the model learns what happened.
+**Binary tool output.** Optional `stdout` contains the complete binary
+stream in base64. The plugin decides how to present it. The text in
+`content` includes status, stderr and the journal path. Plugins can ignore
+`stdout`. Protocol 1 retains the legacy user `images` field. Inbox
+notifications carry only metadata.
 
-The daemon interprets only `image_types` and the error kinds; `usage` is
+The daemon interprets the error kinds. The `usage` field is
 journaled and `caching` cached in `providers.json`, neither interpreted.
 
 ## Reference plugins

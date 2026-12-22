@@ -108,7 +108,7 @@ func TestOverflowMidRunResets(t *testing.T) {
 	}
 	found := false
 	for _, r := range h.waitEnds(h.mainID, 2) {
-		if r["type"] == "inbox" && strings.Contains(r["content"].(string), "Context reset. Previous journal:") {
+		if r["type"] == "inbox" && strings.HasSuffix(r["file"].(string), "-reset.md") && fileContains(filepath.Join(h.mainHome, r["file"].(string)), "Context reset. Previous journal:") {
 			found = true
 		}
 	}
@@ -206,7 +206,7 @@ func TestDelayedNoteStartsNextRun(t *testing.T) {
 	}
 	found := false
 	for _, r := range h.waitEnds(h.mainID, 2) {
-		if r["type"] == "inbox" && strings.HasSuffix(r["file"].(string), "fresh-start.md") && r["content"] == "fresh\n" {
+		if r["type"] == "inbox" && strings.HasSuffix(r["file"].(string), "fresh-start.md") && r["sha256"] == digest("fresh\n") {
 			found = true
 		}
 	}

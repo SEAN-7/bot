@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,22 +13,12 @@ import (
 	"time"
 
 	"github.com/SEAN-7/bot/internal/fsio"
-	"github.com/SEAN-7/bot/internal/proto"
-	"github.com/SEAN-7/bot/internal/shell"
 )
 
-// inboxReadLimit bounds how much of an inbox file is read: a text file is
-// clipped far below it, and an image longer than it is not shown.
-const inboxReadLimit = 16 << 20
+// Notifications and journal records use the same fields. File contents
+// enter the conversation only through the agent's commands.
+type inboxRecord = map[string]any
 
-type inboxRecord struct {
-	File    string `json:"file"`
-	From    string `json:"from"`
-	Content string `json:"content"`
-}
-
-// encodeRecords renders one JSON object per line. Content is a JSON string,
-// so nothing inside a file can create its own "from" field.
 func encodeRecords(records []inboxRecord) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -103,94 +92,65 @@ func (a *agent) deliverable() ([]fsio.Entry, error) {
 // moveInbox moves a collected inbox file into processed/; tests replace it.
 var moveInbox = func(a *agent, from, to string) error { return a.fs.Rename(from, to) }
 
-// collectInbox reads, journals and moves every pending file into
-// inbox/processed/, returning the records to show the model and, in record
-// order, the images shown with them. imageTypes is the image media types the
-// model accepts.
-func (a *agent) collectInbox(j recorder, imageTypes []string) ([]inboxRecord, []proto.Image, error) {
-	d := a.d
+// collectInbox moves each file to processed/ and reports its metadata.
+func (a *agent) collectInbox(j recorder) ([]inboxRecord, error) {
 	files, err := a.deliverable()
 	if err != nil || len(files) == 0 {
-		return nil, nil, err
+		return nil, err
 	}
 	processed := filepath.Join(a.inbox, "processed")
 	// Created again if the agent removed it. One the agent replaced with a
 	// link is left alone and followed, but it must lead to a directory.
 	if err := a.fs.Mkdir(processed, 0o750); errors.Is(err, fs.ErrExist) {
 		if _, err := a.fs.Stat(processed + "/."); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	} else if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var records []inboxRecord
-	var shown []proto.Image
 	for _, e := range files {
 		name := e.Name
 		path := filepath.Join(a.inbox, name)
-		data, size, err := a.fs.Read(path, inboxReadLimit)
-		readable := err == nil
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		} else if err != nil {
-			data = []byte(fmt.Sprintf("(could not read %s: %v)", name, err))
-		}
-		sum := sha256.Sum256(data)
-		hash := hex.EncodeToString(sum[:])
 		target := name
 		for i := 1; ; i++ {
-			if _, err := a.fs.Stat(filepath.Join(processed, target)); errors.Is(err, fs.ErrNotExist) {
+			_, err := a.fs.Stat(filepath.Join(processed, target))
+			if errors.Is(err, fs.ErrNotExist) {
 				break
+			}
+			if err != nil {
+				return records, err
 			}
 			target = fmt.Sprintf("%s-%d", name, i)
 		}
+		// On a later failure the model still receives the files already moved.
+		dest := filepath.Join(processed, target)
+		if err := moveInbox(a, path, dest); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return records, err
+		}
 		file := "inbox/processed/" + target
-		text, content, img := true, "", (*proto.Image)(nil)
-		if readable {
-			text, content, img = classify(data, size, filepath.Join(a.home, file), imageTypes)
-		}
-		if text {
-			var clipped bool
-			content, clipped = shell.Clip(strings.ToValidUTF8(string(data), "�"), d.cfg.InboxClip)
-			if clipped || size > int64(len(data)) {
-				content += "\n" + fmt.Sprintf(MsgInboxClipFmt, filepath.Join(a.home, file))
+		r := inboxRecord{"file": file, "from": "data", "size": e.Size}
+		info, sum, err := a.fs.Digest(dest)
+		if err != nil || idOf(info) != idOf(e) {
+			r["error"] = "unreadable or replaced during collection"
+		} else {
+			r["size"], r["sha256"] = info.Size, hex.EncodeToString(sum)
+			if info.Mode&0o022 == 0 {
+				r["from"] = a.label(info.UID)
 			}
 		}
-		var image map[string]any
-		if img != nil {
-			copyPath, err := j.Attach(strings.TrimPrefix(img.MediaType, "image/"), img.Data)
-			if err != nil {
-				a.logf("journal copy of %s: %v", file, err)
-				content, img = fmt.Sprintf(MsgImageJournalFmt, err, filepath.Join(a.home, file)), nil
-			} else {
-				image = map[string]any{"media_type": img.MediaType, "bytes": len(img.Data), "sha256": hash, "copy": copyPath}
-			}
+		if err := j.Record("inbox", r); err != nil {
+			a.logf("journal inbox: %v", err)
 		}
-		r := inboxRecord{File: file, From: a.label(e.UID), Content: content}
-		fields := map[string]any{"file": r.File, "from": r.From, "size": size, "content": r.Content}
-		if image != nil {
-			fields["image"] = image
-		}
-		if err := moveInbox(a, path, filepath.Join(processed, target)); err != nil {
-			if len(records) == 0 {
-				return nil, nil, err
-			}
-			// The model gets what was moved; this file waits for the next
-			// collection, and nothing is journaled for it yet.
-			a.logf("inbox: %v", err)
-			return records, shown, nil
-		}
-		j.Record("inbox", fields)
 		records = append(records, r)
-		if img != nil {
-			img.File = file
-			shown = append(shown, *img)
-		}
 	}
-	return records, shown, nil
+	return records, nil
 }
 
-// label is who wrote an inbox file, by its owner uid, which the kernel set:
+// label identifies the account that owns a file at collection time:
 // "owner" for the agent's parent (root for a top-level agent), "agents/NAME"
 // for its running subagent NAME, and "data" for anyone else, the agent and
 // the harness's own notes included.

@@ -45,7 +45,6 @@ type Config struct {
 	ErrorAfter     int
 	DrainTimeout   time.Duration // how long a stop waits for active runs
 	OutputClip     int
-	InboxClip      int
 	Logger         *log.Logger
 
 	Version string // this harness's version, recorded in each run's start record
@@ -69,7 +68,6 @@ func DefaultConfig(self string) Config {
 		ErrorAfter:     3,
 		DrainTimeout:   15 * time.Minute,
 		OutputClip:     16 << 10,
-		InboxClip:      64 << 10,
 		Logger:         log.New(os.Stderr, "", log.LstdFlags),
 		Version:        version.Version,
 	}

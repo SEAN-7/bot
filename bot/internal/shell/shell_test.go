@@ -125,3 +125,12 @@ func TestClipKeepsValidUTF8(t *testing.T) {
 		t.Fatalf("clipped=%v valid=%v", clipped, utf8.ValidString(out))
 	}
 }
+
+func TestOversizedBinary(t *testing.T) {
+	o := opts(t, 5*time.Second)
+	o.BinaryStdout = true
+	r, err := Run(t.Context(), "head -c 8388609 /dev/zero; echo warning >&2", o)
+	if err != nil || len(r.Binary) != 0 || !strings.Contains(r.Output, "8388609 bytes") || !strings.Contains(r.Output, "warning") {
+		t.Fatalf("output %q, error %v", r.Output, err)
+	}
+}

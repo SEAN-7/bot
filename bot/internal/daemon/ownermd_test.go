@@ -143,7 +143,7 @@ func TestOwnerEditTakesEffectNextRun(t *testing.T) {
 	h.drop(h.mainHome, "b.md", "second")
 	h.waitEnds(h.mainID, 2)
 	req := h.requests()[1]
-	if len(req.Messages) != 1 || !strings.Contains(req.Messages[0].Content, "second") {
+	if len(req.Messages) != 1 || !strings.Contains(req.Messages[0].Content, digest("second")) {
 		t.Fatalf("second run is not fresh: %+v", req.Messages)
 	}
 	if want := SystemPrompt + ownerSegment("Second rules."); req.System[0].Text != want {
