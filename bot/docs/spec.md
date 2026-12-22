@@ -53,10 +53,8 @@ implementation. Both are in the release checkout available to every agent.
 - **Conversations are pull, not push.** A top-level agent's replies are
   files in its home that the human reads; alerts are something the agent
   builds.
-- **The harness presents files; it does not convert or check them.** A
-  file reaches the model as text, or as an image when its type is one the
-  model declares; anything else (a PDF) arrives as a note with its path.
-  Image limits belong to the plugin, which knows its provider's.
+- **The harness reports inbox metadata.** The agent decides which
+  files to read and whether to verify their contents.
 - **`OWNER.md` precedence is stated, not enforced.** The harness enforces
   only the privilege model.
 - **The cached prefix changes rarely.** The system prompt, the owner
@@ -105,7 +103,7 @@ through its agent's helper, a control directory through its parent's, and
 `/etc/agent` through a root helper. A helper that dies is restarted and the
 affected run retried. Operations: `list`, `read` (regular files, byte
 limit, never through a link), `write` (atomic: a temporary dot-file in the target's directory, or
-in a staging directory the caller names, then a rename), `mkdir` (create
+in a staging directory the caller names, then a rename), `digest` (see Collection), `mkdir` (create
 with a mode; an existing directory of the user's is left alone, anything
 else is an error), `rename`, `unlink` (never following symlinks),
 `symlink` (remove, then create) and `stat` (lstat of the final component).
@@ -211,20 +209,16 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
   included, and skips directories.
 - **Staging.** Every file the harness writes into an inbox (a message, a
   note) is written through the agent's helper with its temporary file in
-  the agent's home directory and renamed into the inbox, so a run never
-  collects one half written. A crash leaves at worst a dot-file in the
-  home.
-- **Labels.** An inbox file is labelled by the uid the helper's listing
-  reports as its owner: the parent's uid (root's for a top-level agent) is
-  `owner`, the uid of a running child of the agent is `agents/NAME`, and
-  anything else is `data`. The kernel set the uid, so nothing an agent
-  writes carries another's label.
-- **Images.** Detected with `http.DetectContentType` and shown when the
-  type is in the model's `image_types`; a file longer than the 16 MiB read
-  limit is a binary note. Size and decoding limits are the plugin's. A
-  shown image is copied into the journal directory first; one whose copy
-  cannot be saved is not shown. The anthropic API's 32 MB request limit is
-  reported by its plugin as `context_overflow`.
+  the inbox’s `processed/` directory and renamed into the inbox, so a run never
+  collects one half written. A crash leaves at worst a dot-file in
+  `processed/`.
+- **Collection.** After a rename into `processed/`, the recipient's helper
+  opens the regular file without following a final symlink. It streams
+  the initial length into SHA-256, checks size, modification time, mode
+  and owner again and returns metadata and digest over the helper pipe.
+  The daemon compares device and inode with the listing. It labels the
+  notification using the open file's uid and records the same fields
+  in the journal. No file body crosses the helper pipe during collection.
 - **First-call guard.** A `context_overflow` on a run's first call writes
   `ERROR` instead of the reset note and waits for new input, so resets
   cannot loop.
@@ -237,7 +231,7 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
 
 What agents send and receive is the manual's "Messages". The daemon is not
 in the path: the sender writes the file into the recipient's inbox, and
-the kernel's record of who wrote it is the label (see Labels).
+the kernel's record of who wrote it is the label (see Collection).
 
 - **Where.** An agent's inbox is `/home/.inbox/agent-N/`, outside its home,
   under a root-owned directory anyone may traverse but not list: a
@@ -296,11 +290,10 @@ log; root's children's failures go to the log only.
 
 The protocol (version 1) is a public contract, in [plugins.md](plugins.md)
 with what plugin authors need: `describe`, `complete`, the error kinds and
-the image rule. How the daemon acts on it: a `context_overflow` ends the
+optional image fields. How the daemon acts on it: a `context_overflow` ends the
 run with a reset or triggers the first-call guard; an `invalid_request`
 ends the run with reason `invalid` and the message in `ERROR`; anything
-else is retried. The daemon interprets only `image_types` and the error
-kinds; `usage` is journaled and `caching` cached in `providers.json`,
+else is retried. The daemon interprets the error kinds; `usage` is journaled and `caching` cached in `providers.json`,
 neither interpreted. An older plugin that omits `caching` still works, so
 the version is unchanged.
 

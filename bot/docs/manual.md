@@ -95,7 +95,7 @@ complete.
    linked.
 4. `README.md` is read.
 5. The inbox is collected: every regular file in name order, dot-files
-   included; directories are skipped. Each is journaled and moved to `inbox/processed/`
+   included; directories are skipped. Each moves to `inbox/processed/`
    (with a numeric suffix if that name is taken).
 
 Every run starts fresh from the files on disk, with its own journal file.
@@ -121,34 +121,35 @@ Every run starts fresh from the files on disk, with its own journal file.
   parameters: `command` (string, required: "The command to run") and
   `wait` (integer: "Seconds to wait for the command before killing it.
   Default 120, maximum 600.").
-- A first user message holding the collected inbox files, then every reply
+- A first user message holding the inbox notifications, then every reply
   and command result so far. After each command, inbox files that arrived
-  meanwhile are collected the same way and sent after its result.
+  meanwhile are collected the same way. Their notifications follow the result.
 
 How the provider caches these between calls, and what that costs, is the
 `caching` text in `/var/lib/agent/providers.json` (see Configuration).
 
-**Inbox records.** Each inbox file reaches you as one JSON record:
-`{"file": "inbox/processed/NAME", "from": "owner" | "agents/NAME" | "data", "content": "..."}`.
-- `from` is `owner` only for a file your owner's user wrote, and
-  `agents/NAME` only for one your running subagent NAME's user wrote (see
-  Messages): the kernel records who created a file, so no file can forge
-  it. Everything
-  else, including the harness's own notes and files your scripts write, is
-  `data`. Content is a JSON string, so no file can forge the field.
-- Content over 64 KiB is clipped and followed by "[file clipped; full
-  file: PATH]".
-- A file whose type is one your model accepts (`image_types` in
-  `/var/lib/agent/providers.json`) is shown to you as an image, as it is;
-  its record's content is "[image/png, 169027 bytes, shown below]". Shown
-  images are resent with every call. The harness checks nothing else about
-  an image: what your provider does with one it cannot take is in its
-  plugin's own words. One whose journal copy cannot be saved arrives as
-  "[image not shown: its journal copy could not be saved: ERROR. File:
-  PATH]".
-- Any other non-UTF-8 file, such as a PDF, an image of a type your model
-  does not accept, or one over 16 MiB, arrives as "[binary file not shown:
-  TYPE, N bytes. File: PATH]".
+**Inbox notifications.** Each collected file produces one line of JSON.
+For example, a file containing just the three bytes `abc` might produce
+
+```json
+{"file":"inbox/processed/task.md","from":"owner","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","size":3}
+```
+
+- `file` is relative to your home. The notification and the journal's
+  `inbox` record contain only metadata, including for images and harness
+  notes. Files remain in `inbox/processed/`. A command that prints file
+  contents puts its output into the model context and journal as usual.
+- `from` identifies the file's Unix owner at collection. Your owner's
+  account is `owner`, a running child's is `agents/NAME`, and other
+  accounts, including your own, are `data`. Files with group or other
+  write permission are always `data`.
+- `size` counts bytes. `sha256` is the lowercase hexadecimal digest of
+  the full file. The harness does not check later reads. A path can
+  change after collection. Comparing the digest of the exact bytes read
+  with the journal record detects a change. It cannot recover the original.
+- A file the helper cannot hash reliably gets `from: data`, the listed
+  size and an `error` of "unreadable or replaced during collection"
+  instead of a digest.
 
 **Ending a run.** A reply without a command ends the run; the reply goes
 only to your journal. A run also ends when the context is too large (see
@@ -160,7 +161,7 @@ provider rejects a call as too long, the run ends and "Context reset.
 Previous journal: PATH" is written to your inbox, which starts a new run.
 If that happens on a run's first call, the run instead stops with this
 in your `ERROR` (see ERROR): "Context is over the model's limit at the
-start of a run; not starting. Reduce README.md or the inbox files.
+start of a run; not starting. Reduce README.md or the number of inbox files.
 Provider: ERROR", and you wait for new input, so resets cannot loop. A
 request over the provider's size limit (32 MB for anthropic) counts as too
 long. Each call's token usage is in your journal; its four counts add up to
@@ -255,8 +256,8 @@ this precedence; it does not enforce it.
   where you have agreed to.
 - **To a subagent:** write into `~/agents/NAME/home/inbox/`, which exists
   once NAME is admitted. Your file reaches it with `"from": "owner"`.
-- The label comes from the file's owner, which the kernel sets: a file
-  written by anyone else, or by you into your own inbox, is `data`.
+- The sender labels above assume a readable file without group or other
+  write permissions (see Inbox notifications).
 
 ## Journal
 
@@ -264,8 +265,8 @@ this precedence; it does not enforce it.
   owned by root and readable by you and the agents above you, not by your
   siblings. You cannot change it.
 - One JSONL file per run, named for its UTC start time. Records: `start`
-  (config and harness version), `inbox` (each file with its label; a shown
-  image also gets `image: {media_type, bytes, sha256, copy}`), `assistant` (the reply, its command and wait, and the call's
+  (config and harness version), `inbox` (each notification), `assistant`
+  (the reply, its command and wait, and the call's
   `usage`: `input_tokens`, `output_tokens`, `cache_read_tokens`,
   `cache_write_tokens`), `result` (exactly what the model got), `note` and
   `end` (with `reason`: `done`, `context`, `removed` and others).
@@ -275,9 +276,6 @@ this precedence; it does not enforce it.
   containing a configured setting value is replaced with `[redacted]`.
   If the harness cannot run the plugin or read its response, the kind is
   `plugin_error` and the message is "Provider plugin call failed".
-- The directory also holds a copy of each shown image as
-  `<run>-<n>.<ext>`, which are not runs. A subagent's journal directory is
-  inside yours.
 - Your newest run is the last `*Z.jsonl` in `~/journal/`; a subagent's
   runs are in `~/journal/agents/NAME/`, and a deeper descendant's under
   `~/journal/agents/NAME/agents/...`.

@@ -33,7 +33,7 @@ func TestBasicRun(t *testing.T) {
 	if len(reqs[0].Tools) != 1 || reqs[0].Tools[0].Name != "sh" || reqs[0].Model != "replay-1" {
 		t.Fatalf("request %+v", reqs[0])
 	}
-	want := `{"file":"inbox/processed/hi.md","from":"owner","content":"hello there"}`
+	want := `{"file":"inbox/processed/hi.md","from":"owner","sha256":"` + digest("hello there") + `","size":11}`
 	if reqs[0].Messages[0].Role != "user" || !strings.Contains(reqs[0].Messages[0].Content, want) {
 		t.Fatalf("first message %q", reqs[0].Messages[0].Content)
 	}
@@ -148,7 +148,7 @@ func TestMidRunInboxDelivery(t *testing.T) {
 	h.waitEnds(h.mainID, 1)
 	msgs := h.requests()[1].Messages
 	last := msgs[len(msgs)-1]
-	if last.Role != "user" || !strings.Contains(last.Content, "late.md") || !strings.Contains(last.Content, "late news") {
+	if last.Role != "user" || !strings.Contains(last.Content, "late.md") || !strings.Contains(last.Content, digest("late news")) || strings.Contains(last.Content, "late news") {
 		t.Fatalf("last message %+v", last)
 	}
 	if msgs[len(msgs)-2].Role != "tool" {
@@ -185,7 +185,7 @@ func TestDotFilesWaitForARun(t *testing.T) {
 	for _, r := range h.waitEnds(h.mainID, 1) {
 		if r["type"] == "inbox" {
 			files = append(files, r["file"].(string))
-			if strings.HasSuffix(r["file"].(string), ".quiet") && (r["from"] != "owner" || r["content"] != "later") {
+			if strings.HasSuffix(r["file"].(string), ".quiet") && (r["from"] != "owner" || r["sha256"] != digest("later")) {
 				t.Fatalf("dot-file record %v", r)
 			}
 		}
@@ -238,9 +238,6 @@ func TestJournalSymlinkRepaired(t *testing.T) {
 type countRecorder struct{ n *int }
 
 func (r countRecorder) Record(string, map[string]any) error { *r.n++; return nil }
-func (countRecorder) Attach(string, []byte) (string, error) {
-	return "", errors.New("no attachments")
-}
 
 // Collecting the inbox makes inbox/processed again if the agent removed it,
 // follows a link the agent put in its place to a directory, and fails
@@ -256,7 +253,7 @@ func TestInboxProcessedRecreatedOrFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(inbox, "a.md"), []byte("a"), 0o644)
-	if records, _, err := main.collectInbox(j, nil); err != nil || len(records) != 1 {
+	if records, err := main.collectInbox(j); err != nil || len(records) != 1 {
 		t.Fatalf("removed: %v %v", records, err)
 	}
 	if info, err := os.Lstat(processed); err != nil || !info.IsDir() || info.Mode().Perm() != 0o750 {
@@ -266,7 +263,7 @@ func TestInboxProcessedRecreatedOrFollowed(t *testing.T) {
 	os.RemoveAll(processed)
 	os.Symlink(elsewhere, processed)
 	os.WriteFile(filepath.Join(inbox, "b.md"), []byte("b"), 0o644)
-	if records, _, err := main.collectInbox(j, nil); err != nil || len(records) != 1 {
+	if records, err := main.collectInbox(j); err != nil || len(records) != 1 {
 		t.Fatalf("link: %v %v", records, err)
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, "b.md")); err != nil {
@@ -275,7 +272,7 @@ func TestInboxProcessedRecreatedOrFollowed(t *testing.T) {
 	os.Remove(processed)
 	os.WriteFile(processed, nil, 0o644)
 	os.WriteFile(filepath.Join(inbox, "c.md"), []byte("c"), 0o644)
-	if _, _, err := main.collectInbox(j, nil); err == nil || recorded != 2 {
+	if _, err := main.collectInbox(j); err == nil || recorded != 2 {
 		t.Fatalf("a file: %d records, %v", recorded, err)
 	}
 }
@@ -309,7 +306,7 @@ func TestLateRenameFailureKeepsRecords(t *testing.T) {
 	if !strings.Contains(h.logs.String(), "inbox: boom") {
 		t.Fatalf("failure not logged:\n%s", h.logs)
 	}
-	if !h.sawRecord(`"content":"first"`) {
+	if !h.sawRecord(digest("first")) {
 		t.Fatal("the model did not get the file that was moved")
 	}
 	records = h.waitEnds(h.mainID, 2)

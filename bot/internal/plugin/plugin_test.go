@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -143,19 +142,6 @@ func TestEnvRoundTrip(t *testing.T) {
 	}
 	if _, err := ParseEnv([]byte("novalue\n")); err == nil {
 		t.Fatal("accepted line without =")
-	}
-}
-
-func TestImageTypes(t *testing.T) {
-	d := proto.DescribeResponse{Models: []proto.Model{{ID: "a", ImageTypes: []string{"image/png"}}, {ID: "b"}}}
-	if got := ImageTypes(d, "a"); !reflect.DeepEqual(got, []string{"image/png"}) {
-		t.Errorf("a: got %v", got)
-	}
-	if got := ImageTypes(d, "b"); got != nil {
-		t.Errorf("b: got %v", got)
-	}
-	if got := ImageTypes(d, "missing"); got != nil {
-		t.Errorf("missing: got %v", got)
 	}
 }
 

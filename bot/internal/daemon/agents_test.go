@@ -124,9 +124,9 @@ func TestParentChildReport(t *testing.T) {
 	h.markParent()
 	h.drop(h.mainHome, "go.md", "make a child")
 	waitFor(t, "parent receiving the report", func() bool {
-		return h.sawRecord(`"file":"inbox/processed/`, `"content":"report: hi"}`)
+		return h.sawRecord(`"file":"inbox/processed/`, digest("report: hi"))
 	})
-	if !h.sawRecord(`"content":"child-task: say hi"}`) {
+	if !h.sawRecord(digest("child-task: say hi")) {
 		t.Fatal("child task not delivered")
 	}
 	if records := h.waitEnds(childID("c"), 1); lastEnd(records) != "done" {

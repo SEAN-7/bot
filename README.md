@@ -70,8 +70,10 @@ send main "Hello. Read your README, then tell me how you plan to keep notes, and
 sudo ls /etc/agent/agents/main/home/   # its home: read what it leaves there
 ```
 
-Files you write this way are labelled as yours, because you wrote them;
-everything else the agent reads is marked as data. The agent has no inbox
+The agent receives a notification with the file's location, account label,
+size and SHA-256 digest. It decides what to read. A readable file owned
+by root and writable only by root carries the `owner` label. Group- or
+other-writable files are labelled `data`. The agent has no inbox
 to reply into, since you have none: it leaves its replies in its home, where
 you agree, and its journal holds every reply it ever made
 (`/var/log/agent/main/`). It is not push: you see replies when you look. For

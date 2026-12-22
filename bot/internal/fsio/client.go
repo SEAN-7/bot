@@ -123,6 +123,15 @@ func (c *Client) Read(path string, limit int64) ([]byte, int64, error) {
 	return resp.Data, resp.Size, err
 }
 
+// Digest returns the owner and metadata of the same open file it hashed.
+func (c *Client) Digest(path string) (Entry, []byte, error) {
+	resp, err := c.call(request{Op: "digest", Path: path})
+	if err != nil {
+		return Entry{}, nil, err
+	}
+	return *resp.Entry, resp.Data, nil
+}
+
 // Write replaces path atomically with a file of mode (less the umask).
 func (c *Client) Write(path string, data []byte, mode os.FileMode) error {
 	return c.WriteStaged(path, "", data, mode)

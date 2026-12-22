@@ -72,14 +72,11 @@ owner sees. `kind: "invalid_request"` (the provider rejected the request as
 malformed: a bad option, say) is not retried either: the run ends and the
 message goes to the agent's `ERROR` until a call succeeds.
 
-**Images.** The harness shows the model any inbox file whose detected
-media type is in the model's `image_types`, bytes unchanged, and checks
-nothing else. The plugin applies its provider's limits: where an image is
-too large, undecodable or otherwise unacceptable, it replaces the image
-with a text block saying so and naming the file, so the request still goes
-through and the model learns what happened.
+**Images.** Protocol 1 retains the optional `images` and `image_types`
+fields for compatibility. Inbox notifications carry only metadata and
+the daemon sends no images.
 
-The daemon interprets only `image_types` and the error kinds; `usage` is
+The daemon interprets the error kinds. The `usage` field is
 journaled and `caching` cached in `providers.json`, neither interpreted.
 
 ## Reference plugins

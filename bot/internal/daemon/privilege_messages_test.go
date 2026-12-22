@@ -77,7 +77,7 @@ func TestPrivilegeLabels(t *testing.T) {
 // where it can create files but neither list them nor read the owner's.
 func TestPrivilegeOwnerLink(t *testing.T) {
 	h, _ := rootHarness(t, doneFor(parentMark))
-	h.setScript(matchStep("task-for-c", "ls ~/owner; echo ls=$?; cat "+h.mainHome+"/README.md; echo cat=$?; ls "+h.cfg.Inboxes()+"; echo lsall=$?; printf hi > ~/.m && mv ~/.m ~/owner/hi.md; echo mv=$?", 100))
+	h.setScript(matchStep(digest("task-for-c"), "ls ~/owner; echo ls=$?; cat "+h.mainHome+"/README.md; echo cat=$?; ls "+h.cfg.Inboxes()+"; echo lsall=$?; printf hi > ~/.m && mv ~/.m ~/owner/hi.md; echo mv=$?", 100))
 	h.start()
 	h.markParent()
 	ctrl := rootChild(t, h, "c")

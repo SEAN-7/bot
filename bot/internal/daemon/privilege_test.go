@@ -404,7 +404,7 @@ func TestPrivilegeSubagentIsolation(t *testing.T) {
 	statIs(t, journalA, 0, gidA, fs.ModeDir|0o751)
 	_, mainGid := lookupIDs(t, ownerName(t, h.mainHome))
 	statIs(t, h.cfg.JournalDir(h.mainID), 0, mainGid, fs.ModeDir|0o751)
-	steps := []string{matchStep("task-for-a", fmt.Sprintf("touch %s/x; echo rc1=$?; echo hi > %s/OWNER.md; echo rc2=$?; cat %s/README.md; echo rc3=$?", h.mainHome, ctrlA, homeB), 100)}
+	steps := []string{matchStep(digest("task-for-a"), fmt.Sprintf("touch %s/x; echo rc1=$?; echo hi > %s/OWNER.md; echo rc2=$?; cat %s/README.md; echo rc3=$?", h.mainHome, ctrlA, homeB), 100)}
 	h.setScript(steps...)
 	h.drop(homeA, "task.md", "task-for-a")
 	h.waitEnds(childID("a"), 1)
@@ -416,8 +416,8 @@ func TestPrivilegeSubagentIsolation(t *testing.T) {
 	}
 	runA := h.runs(childID("a"))[0]
 	steps = append(steps,
-		matchStep("task-for-main", fmt.Sprintf("cat agents/a/home/README.md; echo rc=$?; cat %s/*.jsonl >/dev/null; echo jrc=$?", journalA), 100),
-		matchStep("task-for-b", fmt.Sprintf("cat %s/*.jsonl; echo jrc=$?; cat %s; echo frc=$?", journalA, runA), 100))
+		matchStep(digest("task-for-main"), fmt.Sprintf("cat agents/a/home/README.md; echo rc=$?; cat %s/*.jsonl >/dev/null; echo jrc=$?", journalA), 100),
+		matchStep(digest("task-for-b"), fmt.Sprintf("cat %s/*.jsonl; echo jrc=$?; cat %s; echo frc=$?", journalA, runA), 100))
 	h.setScript(steps...)
 	h.drop(h.mainHome, "go.md", "task-for-main")
 	h.waitEnds(h.mainID, 1)
@@ -464,8 +464,8 @@ func TestPrivilegeControlDirsPrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.setScript(
-		matchStep("task-for-g", fmt.Sprintf("cat %s/shared.txt; echo ok=$?; ls %s; echo rc1=$?; cat %s/OWNER.md; echo rc2=$?", homeA, agentsA, ctrlS), 100),
-		matchStep("task-for-main", "ls agents/a/home/agents; echo lrc=$?; cat agents/a/home/agents/s/OWNER.md; echo orc=$?", 100))
+		matchStep(digest("task-for-g"), fmt.Sprintf("cat %s/shared.txt; echo ok=$?; ls %s; echo rc1=$?; cat %s/OWNER.md; echo rc2=$?", homeA, agentsA, ctrlS), 100),
+		matchStep(digest("task-for-main"), "ls agents/a/home/agents; echo lrc=$?; cat agents/a/home/agents/s/OWNER.md; echo orc=$?", 100))
 	h.drop(homeG, "task.md", "task-for-g")
 	h.waitEnds(childID("a/agents/g"), 1)
 	out := h.toolOutput("rc1=")
@@ -524,8 +524,8 @@ func TestPrivilegeHarnessDirsPrivate(t *testing.T) {
 		return b.String()
 	}
 	h.setScript(
-		matchStep("task-for-g", reads(homeA, "g"), 100),
-		matchStep("task-for-main", reads("agents/a/home", "m"), 100))
+		matchStep(digest("task-for-g"), reads(homeA, "g"), 100),
+		matchStep(digest("task-for-main"), reads("agents/a/home", "m"), 100))
 	h.drop(homeG, "task.md", "task-for-g")
 	h.waitEnds(childID("a/agents/g"), 1)
 	out := h.toolOutput("g1=")
@@ -542,7 +542,7 @@ func TestPrivilegeHarnessDirsPrivate(t *testing.T) {
 func TestPrivilegeReclaimKillsEverything(t *testing.T) {
 	h, _ := rootHarness(t)
 	mine := filepath.Join(h.cfg.TmpDirs[0], "mine")
-	h.setScript(matchStep("task-for-c", "echo '* * * * * true' | crontab -; echo cron=$?; touch "+mine+"; echo tmp=$?", 100))
+	h.setScript(matchStep(digest("task-for-c"), "echo '* * * * * true' | crontab -; echo cron=$?; touch "+mine+"; echo tmp=$?", 100))
 	h.start()
 	if got := groupMembers(t, h.cfg.UserPrefix+"1"); got != "" {
 		t.Fatalf("main's group %s members %q, want none: root needs no membership", h.cfg.UserPrefix+"1", got)
@@ -627,7 +627,7 @@ func TestPrivilegeReusedUserCannotReadOldJournals(t *testing.T) {
 			t.Fatalf("%s has group %d, want the parent's %d", path, gid, mainGid)
 		}
 	}
-	h.setScript(matchStep("task-for-b", fmt.Sprintf("cat %s/*.jsonl; echo rc=$?; cat %s; echo frc=$?", journalA, runA), 100))
+	h.setScript(matchStep(digest("task-for-b"), fmt.Sprintf("cat %s/*.jsonl; echo rc=$?; cat %s; echo frc=$?", journalA, runA), 100))
 	ctrlB := rootChild(t, h, "b")
 	homeB := h.childHome(ctrlB)
 	if got := ownerName(t, homeB); got != user {
