@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -84,14 +85,17 @@ func (a *agent) errorFile() (*fsio.Client, string) {
 
 // loop wakes whenever the inbox holds a deliverable file, one run at a time.
 func (a *agent) loop(ctx context.Context) {
-	a.recover()
+	ready := false
 	ticker := time.NewTicker(a.d.cfg.Poll)
 	defer ticker.Stop()
 	for {
 		if a.d.draining() {
 			return
 		}
-		if names, err := a.pending(); err == nil && len(names) > 0 {
+		if !ready {
+			ready = a.recover()
+		}
+		if names, err := a.pending(); ready && err == nil && len(names) > 0 {
 			a.run(ctx)
 		}
 		select {
@@ -107,17 +111,19 @@ func (a *agent) loop(ctx context.Context) {
 // recover tells an agent whose newest run never ended (daemon crash or stop,
 // or held back by max_agents) that it was interrupted, then marks that run
 // ended so the note is sent once.
-func (a *agent) recover() {
+func (a *agent) recover() bool {
 	path, clean, err := journal.Latest(a.d.cfg.JournalDir(a.id))
-	if err != nil || path == "" || clean {
-		return
+	a.checkJournal(err)
+	if path == "" || clean {
+		return true
 	}
-	if err := a.d.writeNote(a, "interrupted", fmt.Sprintf(MsgInterruptedFmt, path)); err != nil {
+	// Reuse the same note if the daemon died writing the end record.
+	name := strings.TrimSuffix(filepath.Base(path), ".jsonl") + "-interrupted.md"
+	if err := a.writeInbox(name, []byte(fmt.Sprintf(MsgInterruptedFmt, path)+"\n")); err != nil {
 		a.logf("interrupted note: %v", err)
-		return
+		return false
 	}
-	if err := journal.MarkInterrupted(path); err != nil {
-		a.logf("%v", err)
-	}
+	a.checkJournal(journal.MarkInterrupted(path))
 	a.logf("resumed after interruption (%s)", path)
+	return true
 }

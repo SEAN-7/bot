@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SEAN-7/bot/internal/fsio"
+	"github.com/SEAN-7/bot/internal/journal"
 	"github.com/SEAN-7/bot/internal/proto"
 	"github.com/SEAN-7/bot/internal/shell"
 )
@@ -107,7 +108,7 @@ var moveInbox = func(a *agent, from, to string) error { return a.fs.Rename(from,
 // inbox/processed/, returning the records to show the model and, in record
 // order, the images shown with them. imageTypes is the image media types the
 // model accepts.
-func (a *agent) collectInbox(j recorder, imageTypes []string) ([]inboxRecord, []proto.Image, error) {
+func (a *agent) collectInbox(j *journal.Writer, imageTypes []string) ([]inboxRecord, []proto.Image, error) {
 	d := a.d
 	files, err := a.deliverable()
 	if err != nil || len(files) == 0 {
@@ -159,19 +160,18 @@ func (a *agent) collectInbox(j recorder, imageTypes []string) ([]inboxRecord, []
 		var image map[string]any
 		if img != nil {
 			copyPath, err := j.Attach(strings.TrimPrefix(img.MediaType, "image/"), img.Data)
-			if err != nil {
-				a.logf("journal copy of %s: %v", file, err)
-				content, img = fmt.Sprintf(MsgImageJournalFmt, err, filepath.Join(a.home, file)), nil
-			} else {
-				image = map[string]any{"media_type": img.MediaType, "bytes": len(img.Data), "sha256": hash, "copy": copyPath}
-			}
+			a.checkJournal(err)
+			image = map[string]any{"media_type": img.MediaType, "bytes": len(img.Data), "sha256": hash, "copy": copyPath}
 		}
 		r := inboxRecord{File: file, From: a.label(e.UID), Content: content}
 		fields := map[string]any{"file": r.File, "from": r.From, "size": size, "content": r.Content}
 		if image != nil {
 			fields["image"] = image
 		}
+		// Leave the file pending if its record cannot be saved.
+		a.checkJournal(j.Record("inbox", fields))
 		if err := moveInbox(a, path, filepath.Join(processed, target)); err != nil {
+			a.checkJournal(j.UndoLast())
 			if len(records) == 0 {
 				return nil, nil, err
 			}
@@ -180,7 +180,6 @@ func (a *agent) collectInbox(j recorder, imageTypes []string) ([]inboxRecord, []
 			a.logf("inbox: %v", err)
 			return records, shown, nil
 		}
-		j.Record("inbox", fields)
 		records = append(records, r)
 		if img != nil {
 			img.File = file
