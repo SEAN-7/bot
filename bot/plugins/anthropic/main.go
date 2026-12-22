@@ -65,6 +65,9 @@
 //     Opus 4.8/4.7/4.6 and Sonnet 4.6 run without thinking when it is
 //     omitted). Sonnet 5.5 accepts adaptive and between_tools (effort high or
 //     below) and rejects disabled. budget_tokens is rejected on 4.7 and later.
+//   - Added 2026-12-22: Sonnet 5.6 has Sonnet 5.5's limits, prices and cache
+//     rules. Its thinking is adaptive only and always on, its default effort
+//     is medium, and history must stay append-only as on Sonnet 5.5.
 //   - max_tokens is a hard cap on thinking plus text. The effort page
 //     recommends starting at 64k at high effort levels; the errors page warns
 //     that large non-streaming requests need TCP keep-alive, which Go's
@@ -143,6 +146,7 @@ func imageNote(img proto.Image) string {
 var models = []modelSpec{
 	{id: "claude-opus-5-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "medium"},
 	{id: "claude-fable-5-1", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high"},
+	{id: "claude-sonnet-5-6", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "medium"},
 	{id: "claude-sonnet-5-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high", thinking: []string{"adaptive", "between_tools"}, thinkingDefault: "adaptive"},
 	{id: "claude-haiku-5-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "medium", thinking: disableable, thinkingDefault: "adaptive"},
 	{id: "claude-fable-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high"},
@@ -178,7 +182,7 @@ func main() {
 
 // caching is the describe text for agents: what is cached between calls,
 // for how long and at what cost, from the prompt-caching notes above.
-const caching = "Prompt caching: this plugin puts a cache marker (cache_control ephemeral, 5-minute lifetime) on each system segment (the system prompt with your owner's instructions, then README.md) and on the last block of the latest message, so each call reads the previous call's context from the cache and writes only what is new. A marker caches everything before it: a changed README.md rewrites README.md and everything after it, and a changed system prompt rewrites everything. A read renews the lifetime, which counts from the start of the call that wrote or read the entry, so after a command that runs longer than five minutes the next call writes the whole context again. Cache writes cost 1.25x the input price; reads cost 0.1x, except 0.05x on claude-opus-5-5 and claude-sonnet-5-5 and 0.025x on claude-fable-5-1. A prompt shorter than the model's minimum is not cached: 512 tokens on claude-fable-5-1, claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-fable-5 and claude-haiku-5-5; 1024 on claude-opus-4-8, claude-sonnet-5 and claude-sonnet-4-6; 2048 on claude-opus-4-7; 4096 on claude-opus-4-6. Each call's cache_read_tokens and cache_write_tokens are in your journal."
+const caching = "Prompt caching: this plugin puts a cache marker (cache_control ephemeral, 5-minute lifetime) on each system segment (the system prompt with your owner's instructions, then README.md) and on the last block of the latest message, so each call reads the previous call's context from the cache and writes only what is new. A marker caches everything before it: a changed README.md rewrites README.md and everything after it, and a changed system prompt rewrites everything. A read renews the lifetime, which counts from the start of the call that wrote or read the entry, so after a command that runs longer than five minutes the next call writes the whole context again. Cache writes cost 1.25x the input price; reads cost 0.1x, except 0.05x on claude-opus-5-5, claude-sonnet-5-6 and claude-sonnet-5-5 and 0.025x on claude-fable-5-1. A prompt shorter than the model's minimum is not cached: 512 tokens on claude-fable-5-1, claude-opus-5-5, claude-opus-5, claude-sonnet-5-6, claude-sonnet-5-5, claude-fable-5 and claude-haiku-5-5; 1024 on claude-opus-4-8, claude-sonnet-5 and claude-sonnet-4-6; 2048 on claude-opus-4-7; 4096 on claude-opus-4-6. Each call's cache_read_tokens and cache_write_tokens are in your journal."
 
 func (handler) Describe() proto.DescribeResponse {
 	resp := proto.DescribeResponse{

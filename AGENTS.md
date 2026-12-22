@@ -14,10 +14,16 @@ when changing the site).
 - Go standard library only. Run `go vet ./...` and `go test ./...` before
   committing; CI also runs the root privilege tests and the reproducible
   release check (`scripts/release_test.sh`).
-- Changes reach `main` through a pull request: commit on a branch, push it,
-  open a PR, and merge it once CI passes. Do this by default for completed
-  changes, then delete the branch. Verify the working tree is clean and
-  local `main` matches its remote before reporting completion.
+- Commit completed changes to `main` and push it directly; no pull requests.
+  Every push is public and deploys the hosted gateway and the website once CI
+  passes, so run the checks first and never commit secrets or business
+  figures. Follow CI to the end and fix a failure at once. Verify the working
+  tree is clean and local `main` matches its remote before reporting
+  completion.
+- `bot-cloud-deploy.timer` on the VM deploys the gateway and
+  https://bot.seanstevens.work (`website/cloud/README.md`), and the `pages`
+  workflow deploys GitHub Pages. Neither touches the harness or its agents,
+  which change only with a release.
 - Report lines added, removed and remaining for each change. Include
   production Go lines separately to track harness size.
 - Record agent-facing changes in `internal/notes/notes.md` under the release's
@@ -29,11 +35,10 @@ when changing the site).
   the implementation details. Agents can read them all in the shared release
   checkout. Keep the README's "Talk to it" heading: installers link to it.
 - Plans in `docs/plans/` are history. Don't update them for later changes.
-- Releases: run `scripts/release.sh X.Y.Z` and merge the updated
-  `install.sh` through a PR, then tag the merge commit `vX.Y.Z` and push
-  the tag.
+- Releases: run `scripts/release.sh X.Y.Z` and push the updated `install.sh`
+  to `main`, then tag that commit `vX.Y.Z` and push the tag.
   The release workflow rebuilds and refuses to publish if any checksum differs.
-- Deploy to the VM (SSH host `bot`) by running the release's `install.sh`
+- Deploy the harness to the VM (SSH host `bot`) by running the release's `install.sh`
   there; on an existing installation it upgrades in place and keeps the
   agents' files, journals and credentials. An installation older than 0.4.1
   upgrades with the v0.4.1 `install.sh` first. All pre-0.9.0 installations
