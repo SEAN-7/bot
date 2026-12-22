@@ -124,8 +124,8 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 	if err := a.fs.Symlink(d.cfg.JournalDir(a.id), filepath.Join(a.home, "journal")); err != nil {
 		a.logf("journal link: %v", err)
 	}
-	if err := a.fs.Symlink(d.cfg.Manual(), filepath.Join(a.home, "manual")); err != nil {
-		a.logf("manual link: %v", err)
+	if err := a.fs.LinkIfAbsent(d.cfg.Source(), filepath.Join(a.home, "source")); err != nil && !errors.Is(err, fs.ErrExist) {
+		a.logf("source link: %v", err)
 	}
 	if err := a.fs.Symlink(a.inbox, filepath.Join(a.home, "inbox")); err != nil {
 		a.logf("inbox link: %v", err)

@@ -19,10 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SEAN-7/bot/docs"
 	"github.com/SEAN-7/bot/internal/fsio"
 	"github.com/SEAN-7/bot/internal/layout"
-	"github.com/SEAN-7/bot/internal/notes"
 	"github.com/SEAN-7/bot/internal/osuser"
 	"github.com/SEAN-7/bot/internal/plugin"
 	"github.com/SEAN-7/bot/internal/version"
@@ -50,8 +48,7 @@ type Config struct {
 	InboxClip      int
 	Logger         *log.Logger
 
-	Version     string            // this harness's version, recorded in each run's start record
-	ManualFiles map[string]string // written to the manual directory at startup, by name
+	Version string // this harness's version, recorded in each run's start record
 }
 
 func DefaultConfig(self string) Config {
@@ -75,7 +72,6 @@ func DefaultConfig(self string) Config {
 		InboxClip:      64 << 10,
 		Logger:         log.New(os.Stderr, "", log.LstdFlags),
 		Version:        version.Version,
-		ManualFiles:    map[string]string{"manual.md": docs.Manual, "notes.md": notes.Text, "version": version.Version + "\n"},
 	}
 }
 
@@ -131,7 +127,6 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 	defer d.closeHelpers()
-	d.writeManual()
 	// The inboxes' parent: root's, so nobody else creates entries there,
 	// and traversable, so a subagent reaches its owner's inbox.
 	if err := os.MkdirAll(cfg.Inboxes(), 0o711); err != nil {

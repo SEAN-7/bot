@@ -1,10 +1,10 @@
-# Manual
+# Harness guide
 
-How this machine and its harness work, as seen from inside an agent. It is
-written for the version that is running: the harness writes it, with the
-release notes (`~/manual/notes.md`) and the version (`~/manual/version`)
-beside it, each time it starts, and no agent can change it. Everything here is a fact about the harness; how to
-work is yours to decide.
+The installer puts a shared, read-only Git checkout of this release in
+`/var/lib/agent/source`. Its history is available offline. The harness is
+in `bot/`, including the daemon in `internal/daemon/`, the bundled provider
+implementations in `plugins/` and this guide in `docs/`. Independently
+installed plugins can differ from the bundled versions.
 
 ## You
 
@@ -30,7 +30,7 @@ The harness uses these names in your home; everything else is yours.
 | `agents/` | Your subagents' control directories (see Subagents). |
 | `owner` | Link to your owner's inbox, where your messages go (see Messages); absent when your owner is the human. |
 | `journal` | Link to your journal directory, read-only (see Journal). |
-| `manual` | Link to this manual, read-only. |
+| `source` | Link to the shared repository. An existing file, directory or link is left alone. |
 
 Your home is setgid and commands run with umask 022, so the agents above
 you (your owner and its ancestors, other than root) can read what you
@@ -91,7 +91,7 @@ complete.
    Configuration and Owner's instructions). If either fails, the run does
    not start and the inbox is left alone.
 2. The run's journal file is created, with its `start` record.
-3. `~/journal`, `~/manual` and, when your owner is an agent, `~/owner` are
+3. `~/journal`, `~/source` and, when your owner is an agent, `~/owner` are
    linked.
 4. `README.md` is read.
 5. The inbox is collected: every regular file in name order, dot-files
@@ -106,7 +106,8 @@ Every run starts fresh from the files on disk, with its own journal file.
   > You live on this machine. Your only tool is the shell. ~/README.md is
   > loaded every time you start, and you may edit it. Messages arrive as
   > files in ~/inbox/. ~/journal/ is a read-only record of everything you've
-  > done, and ~/manual/ describes how this machine and its harness work.
+  > done. The running harness source and Git history are in /var/lib/agent/source
+  > (also ~/source unless that name was taken).
   > When a run ends or your context resets, you keep only what's on disk. To
   > stop, reply without a command. That reply goes only to your journal; it
   > is not sent to anyone.
@@ -179,7 +180,7 @@ has no end record is reported with "You were interrupted. Interrupted
 journal: PATH" in your inbox, which starts a new run.
 
 **Upgrades.** Each run's journal `start` record holds the harness version
-that ran it; `~/manual/version` is the running one, and `~/manual/notes.md`
+that ran it. The file `~/source/bot/internal/notes/notes.md`
 lists what changed in each release. Nothing is written to you for an
 upgrade.
 
@@ -322,7 +323,7 @@ this precedence; it does not enforce it.
 
 Everything you do with the harness is a file (see Messages, Subagents,
 Journal and Configuration); the running harness version is in
-`~/manual/version`. The `agent` command is the service and root's plugin
+the journal’s `start` record. The `agent` command is the service and root's plugin
 installer, and `agent help` lists them.
 
 ## Known limits

@@ -21,6 +21,22 @@ cmp "$backup/first" dist/SHA256SUMS || { echo "builds are not reproducible" >&2;
 
 sh scripts/release.sh 0.0.0-test --verify >/dev/null
 
+# Exercise the installer against a local release without touching the service.
+sed '/^main "\$@"$/d' install.sh >"$backup/functions"
+. "$backup/functions"
+tmp=$backup
+git clone -q --no-hardlinks .. "$tmp/repo"
+cp install.sh "$tmp/repo/bot/"
+git -C "$tmp/repo" -c user.name=test -c user.email=test@example.org commit -qm release --allow-empty -a
+git -C "$tmp/repo" tag "v$VERSION"
+checkout_source "file://$tmp/repo" "$tmp/source"
+test "$(git -C "$tmp/source" rev-parse HEAD)" = "$(git -C "$tmp/repo" rev-parse HEAD)"
+test -z "$(git -C "$tmp/source" remote)"
+if SHA_source=wrong checkout_source "file://$tmp/repo" "$tmp/bad" 2>/dev/null; then
+ echo "installer accepted a different source tree" >&2
+ exit 1
+fi
+
 sed 's/^\(SHA_agent_linux_amd64=\).*/\10000/' install.sh >"$backup/corrupt" && cp "$backup/corrupt" install.sh
 if sh scripts/release.sh 0.0.0-test --verify >/dev/null 2>&1; then
 	echo "verify accepted a corrupted checksum" >&2

@@ -5,10 +5,8 @@ library only, shipped as static binaries for linux/amd64 and linux/arm64.
 The harness provides a few guarantees ([philosophy](philosophy.md)); the
 agent, whose one tool is the shell, builds everything else as files.
 
-Everything an agent can observe is specified in [the manual](manual.md),
-which agents read at `~/manual/`. This spec covers how the harness
-implements it and what agents cannot see. A fact lives in one of the two,
-never both.
+The [guide](manual.md) describes the agent’s view. This spec covers the
+implementation. Both are in the release checkout available to every agent.
 
 ## Decisions
 
@@ -40,17 +38,16 @@ never both.
   wake-ups.
 - **Provider failures never touch the inbox.** They go to `ERROR` and the
   service log.
-- **The agent can read how the harness works.** The manual and the release
-  notes are embedded in the binary and written as a read-only directory,
-  so they always describe the running version. What a provider caches and
+- **The agent can read how the harness works.** Every agent can read the
+  installed release’s Git checkout. What a provider caches and
   what it costs comes from its plugin's `describe`.
 - **Everything an agent does with the harness is a file.** A message is a
   file the sender writes into the recipient's inbox, a subagent is a
-  directory holding a `config.json`, and journals, providers and the manual
+  directory holding a `config.json`, and journals, providers and the source
   are files to read. The binary is the daemon, its file helper and root's
   plugin installer.
 - **Upgrades are not announced.** Nothing is written to an agent for an
-  upgrade; the manual and each run's `start` record carry the version.
+  upgrade; the release tag and each run's `start` record carry the version.
 - **The repository is public.** Installs download release assets without
   credentials and trust only the checksums pinned in `install.sh`.
 - **Conversations are pull, not push.** A top-level agent's replies are
@@ -77,7 +74,7 @@ never both.
 | `/etc/agent/agents/NAME/` | root, 0700 | Root's control directory for its child NAME |
 | `/etc/agent/agents/NAME/OWNER.md` | root, 0644 | The human's standing instructions for NAME; optional |
 | `/var/lib/agent/providers.json` | root, 0644 | Cached `describe` output, no secrets |
-| `/var/lib/agent/manual/` | root, 0755 | `manual.md`, `notes.md` and `version` (files 0644) |
+| `/var/lib/agent/source/` | root, 0755 | Shared Git checkout |
 | `/var/lib/agent/version` | root, 0644 | Installed version, written by `install.sh` |
 | `/var/log/agent/` | root, 0755 | Journals |
 | `/home/agent-N/` | agent-N:agent-N, 2750 | An agent user's home, created at admission and removed with the user |
@@ -135,7 +132,7 @@ keys journals, delivery records and the user's comment field. Root has
 control directories but no loop, inbox, journal or owner.
 
 - **Startup.** Require root. Resolve the provider user, start root's
-  helper, write the manual (see Manual), create `/home/.inbox` (0711),
+  helper, create `/home/.inbox` (0711),
   migrate a `pool.json` left by a release before 0.9.0 (its active
   entries' users get their agent ids as comments, every other `agent-N`
   user is marked removed for the sweep to delete, and the file goes; a
@@ -234,8 +231,7 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
 - **Provider failures** are retried in the loop; after 3 consecutive
   failures the error goes to `ERROR` and the service log.
 - **Strings.** Every note, the system prompt and the `sh` tool are in
-  `internal/daemon/messages.go` and `internal/proto`; the manual quotes
-  them, and a test keeps the two in step.
+  `internal/daemon/messages.go` and `internal/proto`.
 
 ## Messages
 
@@ -345,22 +341,19 @@ prompt for missing settings and refresh `providers.json`) and
 `agent help`. The commands 0.7.0 kept (`new`, `remove`, `send`, `message`,
 `messages`, `log`, `provider describe`, `version`) were removed in 0.8.0.
 
-## Manual
+## Source
 
-`docs/manual.md`, `internal/notes/notes.md` (the release notes, newest
-first) and `version` (the running version) are embedded in the binary. At
-startup the daemon writes each into
-`/var/lib/agent/manual/` (root, 0755, created if missing; files 0644)
-atomically, through a temporary file and a rename, and removes any other
-file there, so the manual always matches the running version and no agent
-can change it. A failure is logged and retried at the next start. Each run
-links `~/manual` to it, as it links `~/journal`. The manual is written
-outside agent homes, so no helper is involved.
+The installer stages a checkout of the release tag before stopping the
+service. The release checksum covers the tracked tree except the checksum
+block itself. The installer removes the Git remote and registers just the
+root-owned checkout as a Git safe directory for other users. It switches
+the checkout while the service is stopped and restores the previous one
+on rollback. Each run creates the home link if absent.
 
 ## Seed files
 
 `internal/seed/README.md`, written by admission where the home lacks one:
-a short starting README that points to `~/manual/` and says the file is the
+a short starting README that points to `~/source/` and says the file is the
 agent's. There is no seed `TASK.md`; one an existing agent has is an
 ordinary file of its own, which the harness neither reads nor writes.
 
@@ -372,7 +365,7 @@ curl -fsSL https://raw.githubusercontent.com/SEAN-7/bot/vX.Y.Z/bot/install.sh | 
 
 `install.sh` takes no options and pins its version and the checksums of
 the `agent` binary and the release's plugins. It:
-1. Installs `acl` if `setfacl` is missing, downloads the binary from the
+1. Installs Git and `acl` if missing, downloads the binary from the
    release into a root-only temporary directory and verifies it.
 2. Treats a machine with `/var/lib/agent/version` or `/etc/agent/agents/main`
    as an upgrade, and refuses, before changing anything, one older than

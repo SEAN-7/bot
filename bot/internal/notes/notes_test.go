@@ -1,17 +1,22 @@
 package notes
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-// Every section is "## X.Y.Z", newest first, so an agent reading ~/manual/notes.md
+// Every section is "## X.Y.Z", newest first, so an agent reading the release notes
 // finds the newest sections at the top.
 func TestHeadingsAreDescendingVersions(t *testing.T) {
+	data, err := os.ReadFile("notes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var prev [3]int
 	n := 0
-	for _, line := range strings.Split(Text, "\n") {
+	for _, line := range strings.Split(string(data), "\n") {
 		title, ok := strings.CutPrefix(line, "## ")
 		if !ok {
 			continue

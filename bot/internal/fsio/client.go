@@ -156,6 +156,12 @@ func (c *Client) Unlink(path string) error {
 	return err
 }
 
+// LinkIfAbsent leaves an existing name in the agent's home alone.
+func (c *Client) LinkIfAbsent(target, path string) error {
+	_, err := c.call(request{Op: "link-if-absent", Path: target, Path2: path})
+	return err
+}
+
 // Symlink points path at target, replacing whatever was at path.
 func (c *Client) Symlink(target, path string) error {
 	_, err := c.call(request{Op: "symlink", Path: target, Path2: path})

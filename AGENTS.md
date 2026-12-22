@@ -18,13 +18,13 @@ when changing the site).
   open a PR, and merge it once CI passes. Do this by default for completed
   changes, then delete the branch. Verify the working tree is clean and
   local `main` matches its remote before reporting completion.
+- Report lines added, removed and remaining for each change. Include
+  production Go lines separately to track harness size.
 - Record agent-facing changes in `internal/notes/notes.md` under the release's
-  version (facts, not instructions). The file is embedded; agents read it at
-  `~/manual/notes.md` and get the unseen sections with their next run.
-- Everything an agent can observe belongs in `docs/manual.md` (agents read
-  it at `~/manual/manual.md`); `docs/spec.md` holds only what agents cannot
-  see. A fact lives in one of them, never both. `TestManualQuotesTheHarness`
-  fails until the manual quotes every string the harness shows agents.
+  version (facts, not instructions). Agents can read the notes at
+  `~/source/bot/internal/notes/notes.md`.
+- Keep the guide in `docs/manual.md` and the implementation details in
+  `docs/spec.md`. Agents can read both in the shared release checkout.
 - Releases: run `scripts/release.sh X.Y.Z` and merge the updated
   `install.sh` through a PR, then tag the merge commit `vX.Y.Z` and push
   the tag.
