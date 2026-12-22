@@ -20,10 +20,12 @@ go run . -out /tmp/site -serve localhost:8000
 
 Pages are listed in `pages` in `main.go`; links between them are rewritten,
 other relative links point at the file on GitHub, and relative images are
-copied. No JavaScript except the home page's optional mascot, a glyph swarm
+copied. On the static site, no JavaScript except the home page's optional mascot, a glyph swarm
 specified in `MASCOT.md` and driven by `mascot/forms.json`, a definition a
 later terminal version will share.
 
 The look is specified in `DESIGN.md`. The site serves its own fonts from
 `fonts/`: Latin subsets of Martian Mono and Instrument Sans, both under the
 SIL Open Font License, with their licences beside them.
+
+The [hosted service](cloud/README.md) adds Clerk signup, subscription billing and chat to the same home page. GitHub Pages remains static.
