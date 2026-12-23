@@ -3,6 +3,9 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.10.2
+- The bot is licensed under Apache 2.0. `~/source/bot` holds `LICENSE` and `NOTICE`.
+
 ## 0.10.1
 - The `openai`, `openai-compatible` and `anthropic` plugins also send WebP
   images to models that take images.
