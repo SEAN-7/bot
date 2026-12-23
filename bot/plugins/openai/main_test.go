@@ -124,3 +124,55 @@ func TestImages(t *testing.T) {
 		t.Fatalf("input %s", body.Input)
 	}
 }
+
+func TestServiceTier(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	t.Setenv("OPENAI_MODELS", "a")
+	var body object
+	status, header, reply := 200, "", `{"status":"completed","service_tier":"default","output":[],"usage":{"output_tokens":9}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = nil
+		json.NewDecoder(r.Body).Decode(&body)
+		w.Header().Set("Retry-After-Ms", header)
+		w.WriteHeader(status)
+		fmt.Fprint(w, reply)
+	}))
+	defer srv.Close()
+	ask := func(options object) proto.CompleteResponse {
+		body = nil
+		return (handler{srv.URL}).Complete(t.Context(), proto.CompleteRequest{Options: options})
+	}
+
+	if r := ask(nil); r.Error != nil || r.Usage.Tier != "default" {
+		t.Fatalf("%+v %v", r, r.Error)
+	}
+	if _, sent := body["service_tier"]; sent {
+		t.Fatal("tier sent without being set")
+	}
+	if r := ask(object{"service_tier": "flex"}); r.Error != nil || body["service_tier"] != "flex" {
+		t.Fatalf("%v %v", r.Error, body)
+	}
+	if r := ask(object{"service_tier": "cheap"}); r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || body != nil {
+		t.Fatalf("%+v %v", r.Error, body)
+	}
+
+	t.Setenv("SERVICE_TIERS", "flex")
+	if v := (handler{}).Describe().Models[0].Options["service_tier"].Values; !reflect.DeepEqual(v, []any{"flex"}) {
+		t.Fatalf("advertised %v", v)
+	}
+	if r := ask(object{"service_tier": "priority"}); body["service_tier"] != "flex" || r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || r.Usage.OutputTokens != 9 {
+		t.Fatalf("%+v %v", r, body)
+	}
+	status, header, reply = 429, "1500", `{"error":{"code":"flex_unavailable","message":"busy"}}`
+	if r := ask(nil); r.Error == nil || r.Error.Kind != "" || r.Error.RetryAfterMS != 1500 || !strings.Contains(r.Error.Message, "no spare capacity") {
+		t.Fatalf("%+v", r.Error)
+	}
+
+	t.Setenv("SERVICE_TIERS", "cheap")
+	if r := ask(nil); r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || body != nil {
+		t.Fatalf("%+v %v", r.Error, body)
+	}
+	if d := (handler{}).Describe(); d.Error == nil {
+		t.Fatal("invalid SERVICE_TIERS described without an error")
+	}
+}

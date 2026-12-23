@@ -15,6 +15,7 @@ import (
 	"github.com/SEAN-7/bot/internal/proto"
 	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
+	"github.com/SEAN-7/bot/plugins/internal/tiers"
 )
 
 type handler struct{ endpoint string }
@@ -23,14 +24,19 @@ func main() { proto.Serve(handler{"https://api.openai.com/v1/responses"}) }
 
 func (handler) Describe() proto.DescribeResponse {
 	minTokens := 1
+	tier, tierErr := tiers.Service(os.Getenv("SERVICE_TIERS"))
 	models, err := openaiopts.Models(os.Getenv("OPENAI_MODELS"), map[string]proto.Option{
 		"reasoning_effort":  {Description: "Reasoning effort. Supported levels depend on the model.", Values: []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
 		"max_output_tokens": {Description: "Output token limit including reasoning.", Type: "integer", Min: &minTokens},
+		"service_tier":      tier.Option("Processing tier. Supported tiers depend on the model."),
 	})
 	d := proto.DescribeResponse{Models: models, Settings: []proto.Setting{
 		{Name: "OPENAI_API_KEY", Description: "OpenAI API key", Secret: true},
 		{Name: "OPENAI_MODELS", Description: "Comma-separated Responses model IDs with function calling, optionally id=context_tokens. +images at the end of an entry sends that model JPEG and PNG images, for example gpt-6.2-sol=922000+images"},
 	}, Caching: "OpenAI caches matching prompt prefixes automatically without markers. Minimum length, lifetime and discounts depend on the model. Cached input is counted separately in cache_read_tokens. cache_write_tokens is always zero."}
+	if err == nil {
+		err = tierErr
+	}
 	if err != nil {
 		d.Error = &proto.Error{Message: err.Error()}
 	}
@@ -97,7 +103,7 @@ func requestBody(r proto.CompleteRequest) ([]byte, error) {
 		switch k {
 		case "reasoning_effort":
 			body["reasoning"] = object{"effort": v}
-		case "max_output_tokens":
+		case "max_output_tokens", "service_tier":
 			body[k] = v
 		default:
 			return nil, fmt.Errorf("unknown option %q", k)
@@ -111,7 +117,14 @@ func failure(kind, msg string) proto.CompleteResponse {
 }
 
 func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
-	return images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) })
+	tier, err := tiers.Service(os.Getenv("SERVICE_TIERS"))
+	if err == nil {
+		req.Options, err = tier.Apply(req.Options)
+	}
+	if err != nil {
+		return failure(proto.ErrInvalidRequest, err.Error())
+	}
+	return tier.Check(images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) }))
 }
 
 func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.CompleteResponse {
@@ -136,6 +149,7 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 	defer resp.Body.Close()
 	var result struct {
 		Status     string
+		Tier       string `json:"service_tier"`
 		Error      *struct{ Code, Message string }
 		Incomplete struct{ Reason string } `json:"incomplete_details"`
 		Output     []json.RawMessage
@@ -157,6 +171,9 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 			if status != 401 && status != 403 && !strings.Contains(e.Message, key) {
 				msg += ": " + e.Message
 			}
+			if code == tiers.FlexUnavailable {
+				msg += " (" + code + ")"
+			}
 		}
 		switch {
 		case status == 413 || code == "context_length_exceeded":
@@ -164,7 +181,9 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 		case status == 400 || status == 404 || status == 422:
 			return failure(proto.ErrInvalidRequest, msg)
 		default:
-			return failure("", msg)
+			reply := failure("", msg)
+			reply.Error.RetryAfterMS = tiers.RetryAfter(resp.Header)
+			return reply
 		}
 	}
 	if err != nil {
@@ -178,7 +197,7 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 	}
 	reply := parseOutput(result.Output)
 	u := result.Usage
-	reply.Usage = proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached), CacheReadTokens: u.Details.Cached, OutputTokens: u.Output}
+	reply.Usage = proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached), CacheReadTokens: u.Details.Cached, OutputTokens: u.Output, Tier: result.Tier}
 	return reply
 }
 

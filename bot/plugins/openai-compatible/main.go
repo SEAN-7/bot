@@ -54,6 +54,10 @@
 //     max_tokens, the name every compatible server accepts, and only when the
 //     option is set. On OpenAI's own reasoning models, leave the option unset;
 //     setting it gives a visible 400 rather than being silently ignored.
+//   - service_tier (checked 2026-12-23): OpenAI and OpenRouter take default,
+//     flex, priority (or fast) and ultrafast, and report the tier served in
+//     the response's service_tier. OpenRouter's can be null, and a model
+//     without a flex endpoint is served at standard rates.
 //   - Usage: usage.prompt_tokens, usage.completion_tokens, usage.total_tokens,
 //     and usage.prompt_tokens_details.cached_tokens ("Cached tokens present in
 //     the prompt", included in prompt_tokens). Input is reported as
@@ -82,6 +86,7 @@ import (
 	"github.com/SEAN-7/bot/internal/proto"
 	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
+	"github.com/SEAN-7/bot/plugins/internal/tiers"
 )
 
 const defaultBaseURL = "https://api.openai.com/v1"
@@ -103,7 +108,7 @@ var settings = []proto.Setting{
 	{Name: "OPENAI_MODELS", Description: "Comma-separated model ids, each optionally with its context size in tokens, for example gpt-5=400000,llama3. Compatible endpoints do not report context sizes; a size given here is shown to agents choosing a model. +images at the end of an entry sends that model JPEG and PNG images, for example gpt-5=400000+images."},
 }
 
-func modelOptions() map[string]proto.Option {
+func modelOptions(tier tiers.Policy) map[string]proto.Option {
 	return map[string]proto.Option{
 		"max_tokens": {
 			Description: "Maximum tokens to generate, sent as max_tokens. Leave unset for OpenAI reasoning models, which accept only max_completion_tokens.",
@@ -115,6 +120,7 @@ func modelOptions() map[string]proto.Option {
 			Description: "Reasoning effort for reasoning models, sent as reasoning_effort.",
 			Values:      []any{"low", "medium", "high"},
 		},
+		"service_tier": tier.Option("Processing tier, sent as service_tier. What a server makes of it varies."),
 	}
 }
 
@@ -124,7 +130,11 @@ const caching = "Prompt caching: this plugin sends no cache markers. Each call i
 
 func (h handler) Describe() proto.DescribeResponse {
 	d := proto.DescribeResponse{Settings: settings, Models: []proto.Model{}, Caching: caching}
-	models, err := openaiopts.Models(h.getenv("OPENAI_MODELS"), modelOptions())
+	tier, tierErr := tiers.Service(h.getenv("SERVICE_TIERS"))
+	models, err := openaiopts.Models(h.getenv("OPENAI_MODELS"), modelOptions(tier))
+	if err == nil {
+		err = tierErr
+	}
 	if err != nil {
 		d.Error = &proto.Error{Message: err.Error()}
 		return d
@@ -175,6 +185,7 @@ type chatResponse struct {
 			CachedTokens int `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
+	Tier  any       `json:"service_tier"` // a string or null from the servers above
 	Error *apiError `json:"error"`
 }
 
@@ -183,7 +194,14 @@ func fail(format string, args ...any) proto.CompleteResponse {
 }
 
 func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
-	return images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) })
+	tier, err := tiers.Service(h.getenv("SERVICE_TIERS"))
+	if err == nil {
+		req.Options, err = tier.Apply(req.Options)
+	}
+	if err != nil {
+		return proto.CompleteResponse{Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: err.Error()}}
+	}
+	return tier.Check(images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) }))
 }
 
 func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
@@ -218,6 +236,11 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 		var e chatResponse
 		if json.Unmarshal(data, &e) == nil && e.Error != nil && e.Error.Message != "" {
 			resp := fail("HTTP %d: %s", httpResp.StatusCode, e.Error.Message)
+			resp.Error.RetryAfterMS = tiers.RetryAfter(httpResp.Header)
+			// The code itself, or the host's own error inside OpenRouter's.
+			if bytes.Contains(data, []byte(tiers.FlexUnavailable)) && !strings.Contains(resp.Error.Message, tiers.FlexUnavailable) {
+				resp.Error.Message += " (" + tiers.FlexUnavailable + ")"
+			}
 			if e.Error.overflow() {
 				resp.Error.Kind = proto.ErrContextOverflow
 			} else if rejected {
@@ -226,6 +249,7 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 			return resp
 		}
 		resp := fail("HTTP %d: %s", httpResp.StatusCode, clip(string(data), 2000))
+		resp.Error.RetryAfterMS = tiers.RetryAfter(httpResp.Header)
 		if rejected {
 			resp.Error.Kind = proto.ErrInvalidRequest
 		}
@@ -295,6 +319,9 @@ func buildRequest(req proto.CompleteRequest) ([]byte, error) {
 			return nil, fmt.Errorf("option reasoning_effort must be a string, got %v", v)
 		}
 		body["reasoning_effort"] = s
+	}
+	if v, ok := req.Options["service_tier"]; ok {
+		body["service_tier"] = v
 	}
 	return json.Marshal(body)
 }
@@ -377,6 +404,7 @@ func parseResponse(data []byte) proto.CompleteResponse {
 		return fail("invalid response message: %v", err)
 	}
 
+	served, _ := r.Tier.(string)
 	resp := proto.CompleteResponse{
 		Text:   contentText(msg.Content),
 		Opaque: raw,
@@ -384,6 +412,7 @@ func parseResponse(data []byte) proto.CompleteResponse {
 			InputTokens:     max(r.Usage.PromptTokens-r.Usage.PromptTokensDetails.CachedTokens, 0),
 			OutputTokens:    r.Usage.CompletionTokens,
 			CacheReadTokens: r.Usage.PromptTokensDetails.CachedTokens,
+			Tier:            served,
 		},
 	}
 	if resp.Text == "" && msg.Refusal != "" {

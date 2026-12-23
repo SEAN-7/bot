@@ -582,3 +582,46 @@ func TestEmptyReply(t *testing.T) {
 		t.Fatalf("%+v %v", r, r.Error)
 	}
 }
+
+func TestServiceTier(t *testing.T) {
+	reply := func(tier string) string {
+		return `{"service_tier":` + tier + `,"choices":[{"message":{"role":"assistant","content":"done"}}],"usage":{"completion_tokens":9}}`
+	}
+	ask := func(f *fakeServer, allowed string, options map[string]any) proto.CompleteResponse {
+		req := baseRequest()
+		req.Options = options
+		return testHandler(map[string]string{"OPENAI_BASE_URL": f.URL, "SERVICE_TIERS": allowed}).Complete(t.Context(), req)
+	}
+	// Not every server gives a string.
+	for given, want := range map[string]string{`"default"`: "default", `null`: "", `3`: ""} {
+		f := newFake(t, 200, reply(given))
+		if r := ask(f, "", nil); r.Error != nil || r.Usage.Tier != want {
+			t.Errorf("%s: %+v %v", given, r.Usage, r.Error)
+		}
+		if _, sent := f.bodies[0]["service_tier"]; sent {
+			t.Error("tier sent without being set")
+		}
+	}
+	f := newFake(t, 200, reply(`"default"`))
+	if r := ask(f, "", map[string]any{"service_tier": "flex"}); r.Error != nil || f.bodies[0]["service_tier"] != "flex" {
+		t.Errorf("%v %v", r.Error, f.bodies[0]["service_tier"])
+	}
+	if r := ask(f, "", map[string]any{"service_tier": "cheap"}); r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || len(f.bodies) != 1 {
+		t.Errorf("%+v, %d requests", r.Error, len(f.bodies))
+	}
+	if r := ask(f, "flex", map[string]any{"service_tier": "priority"}); f.bodies[1]["service_tier"] != "flex" || r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || r.Usage.OutputTokens != 9 {
+		t.Errorf("%+v %v", r, f.bodies[1]["service_tier"])
+	}
+	// OpenRouter's code is the status; the host's own error is nested.
+	f = newFake(t, 429, `{"error":{"code":429,"message":"Provider returned error","metadata":{"raw":"{\"error\":{\"code\":\"flex_unavailable\"}}"}}}`)
+	if r := ask(f, "flex", nil); r.Error == nil || r.Error.Kind != "" || !strings.Contains(r.Error.Message, "no spare capacity") {
+		t.Errorf("%+v", r.Error)
+	}
+	d := testHandler(map[string]string{"OPENAI_MODELS": "a", "SERVICE_TIERS": "flex"}).Describe()
+	if v := d.Models[0].Options["service_tier"].Values; len(v) != 1 || v[0] != "flex" {
+		t.Errorf("advertised %v", v)
+	}
+	if d := testHandler(map[string]string{"OPENAI_MODELS": "a", "SERVICE_TIERS": "cheap"}).Describe(); d.Error == nil {
+		t.Error("invalid SERVICE_TIERS described without an error")
+	}
+}

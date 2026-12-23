@@ -72,6 +72,14 @@
 //     recommends starting at 64k at high effort levels; the errors page warns
 //     that large non-streaming requests need TCP keep-alive, which Go's
 //     default transport sets. The default max_tokens is therefore 64000.
+//
+// Fast mode (https://platform.claude.com/docs/en/build-with-claude/fast-mode.md,
+// checked 2026-12-23):
+//   - speed is top level, "standard" or "fast"; usage.speed reports which
+//     served the call. A model without fast mode returns an error. standard is
+//     the default and is not sent, since not every model documents speed.
+//   - Claude Opus 5 needs the anthropic-beta header fast-mode-2026-02-01.
+//   - A 429 carries retry-after.
 package main
 
 import (
@@ -87,6 +95,7 @@ import (
 
 	"github.com/SEAN-7/bot/internal/proto"
 	"github.com/SEAN-7/bot/plugins/internal/images"
+	"github.com/SEAN-7/bot/plugins/internal/tiers"
 )
 
 const (
@@ -166,6 +175,7 @@ func findModel(id string) (modelSpec, bool) {
 type handler struct {
 	apiKey  string
 	baseURL string
+	speeds  string // the SPEEDS setting
 	client  *http.Client
 }
 
@@ -173,6 +183,7 @@ func main() {
 	proto.Serve(handler{
 		apiKey:  os.Getenv("ANTHROPIC_API_KEY"),
 		baseURL: os.Getenv("ANTHROPIC_BASE_URL"),
+		speeds:  os.Getenv("SPEEDS"),
 	})
 }
 
@@ -180,13 +191,22 @@ func main() {
 // for how long and at what cost, from the prompt-caching notes above.
 const caching = "Prompt caching: this plugin puts a cache marker (cache_control ephemeral, 5-minute lifetime) on each system segment (the system prompt with your owner's instructions, then README.md) and on the last block of the latest message, so each call reads the previous call's context from the cache and writes only what is new. A marker caches everything before it: a changed README.md rewrites README.md and everything after it, and a changed system prompt rewrites everything. A read renews the lifetime, which counts from the start of the call that wrote or read the entry, so after a command that runs longer than five minutes the next call writes the whole context again. Cache writes cost 1.25x the input price; reads cost 0.1x, except 0.05x on claude-opus-5-5, claude-sonnet-5-6 and claude-sonnet-5-5 and 0.025x on claude-fable-5-1. A prompt shorter than the model's minimum is not cached: 512 tokens on claude-fable-5-1, claude-opus-5-5, claude-opus-5, claude-sonnet-5-6, claude-sonnet-5-5, claude-fable-5 and claude-haiku-5-5; 1024 on claude-opus-4-8, claude-sonnet-5 and claude-sonnet-4-6; 2048 on claude-opus-4-7; 4096 on claude-opus-4-6. Each call's cache_read_tokens and cache_write_tokens are in your journal."
 
-func (handler) Describe() proto.DescribeResponse {
+func (h handler) speed() (tiers.Policy, error) {
+	return tiers.New("speed", "SPEEDS", h.speeds, "standard", "fast")
+}
+
+func (h handler) Describe() proto.DescribeResponse {
 	resp := proto.DescribeResponse{
 		Caching: caching,
 		Settings: []proto.Setting{
 			{Name: "ANTHROPIC_API_KEY", Description: "Anthropic API key", Secret: true},
 			{Name: "ANTHROPIC_BASE_URL", Description: "Optional API base URL (default " + defaultBaseURL + ")"},
 		},
+	}
+	speed, err := h.speed()
+	if err != nil {
+		resp.Error = &proto.Error{Message: err.Error()}
+		return resp
 	}
 	for _, m := range models {
 		one, maxOut := 1, m.maxOutput
@@ -199,6 +219,7 @@ func (handler) Describe() proto.DescribeResponse {
 				Description: "Effort level, sent as output_config.effort (default " + m.defaultEffort + ")",
 				Values:      anyList(m.efforts),
 			},
+			"speed": speed.Option("Inference speed, sent as speed (default standard). Not every model has fast."),
 		}
 		if m.thinking != nil {
 			opts["thinking"] = proto.Option{
@@ -275,6 +296,7 @@ type outputConfig struct {
 }
 
 type apiRequest struct {
+	Speed        string          `json:"speed,omitempty"`
 	Model        string          `json:"model"`
 	MaxTokens    int             `json:"max_tokens"`
 	System       []textBlock     `json:"system,omitempty"`
@@ -298,10 +320,11 @@ type contentBlock struct {
 type apiResponse struct {
 	Content []json.RawMessage `json:"content"`
 	Usage   struct {
-		InputTokens              int `json:"input_tokens"`
-		OutputTokens             int `json:"output_tokens"`
-		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
-		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+		InputTokens              int    `json:"input_tokens"`
+		OutputTokens             int    `json:"output_tokens"`
+		CacheReadInputTokens     int    `json:"cache_read_input_tokens"`
+		CacheCreationInputTokens int    `json:"cache_creation_input_tokens"`
+		Speed                    string `json:"speed"`
 	} `json:"usage"`
 }
 
@@ -317,6 +340,13 @@ func fail(format string, args ...any) proto.CompleteResponse {
 }
 
 func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
+	speed, err := h.speed()
+	if err == nil {
+		req.Options, err = speed.Apply(req.Options)
+	}
+	if err != nil {
+		return proto.CompleteResponse{Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: err.Error()}}
+	}
 	return images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) })
 }
 
@@ -343,6 +373,9 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 	httpReq.Header.Set("x-api-key", h.apiKey)
 	httpReq.Header.Set("anthropic-version", anthropicVersion)
 	httpReq.Header.Set("content-type", "application/json")
+	if body.Speed != "" && body.Model == "claude-opus-5" {
+		httpReq.Header.Set("anthropic-beta", "fast-mode-2026-02-01")
+	}
 	client := h.client
 	if client == nil {
 		client = http.DefaultClient
@@ -371,6 +404,7 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 		} else {
 			resp = fail("anthropic: HTTP %d: %s", httpResp.StatusCode, clip(string(respData), 2000))
 		}
+		resp.Error.RetryAfterMS = tiers.RetryAfter(httpResp.Header)
 		// The request body itself exceeded the size limit; images make that likely.
 		if httpResp.StatusCode == http.StatusRequestEntityTooLarge {
 			resp.Error.Kind = proto.ErrContextOverflow
@@ -405,6 +439,10 @@ func buildRequest(req proto.CompleteRequest) (apiRequest, error) {
 				return out, fmt.Errorf("option max_tokens must be a positive integer, got %v", v)
 			}
 			out.MaxTokens = int(n)
+		case "speed":
+			if v == "fast" {
+				out.Speed = "fast"
+			}
 		case "effort":
 			s, ok := v.(string)
 			if !ok {
@@ -572,6 +610,7 @@ func parseResponse(data []byte) proto.CompleteResponse {
 			OutputTokens:     r.Usage.OutputTokens,
 			CacheReadTokens:  r.Usage.CacheReadInputTokens,
 			CacheWriteTokens: r.Usage.CacheCreationInputTokens,
+			Tier:             r.Usage.Speed,
 		},
 	}
 	var texts []string

@@ -3,6 +3,19 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.12.0
+- An option in `config.json` sets the processing tier: `service_tier` with the
+  `openai` and `openai-compatible` plugins, `speed` with `anthropic`. Without
+  it, requests are as before. `openai-compatible` ignored `service_tier` before.
+- Whoever runs the machine can limit the tiers. `providers.json` then lists only
+  the allowed ones, and the first replaces a missing or other value.
+- The journal's `usage` has `tier`, the tier or speed the provider says served
+  the call, if it says. If only flex is allowed and another tier served a call,
+  the run ends and `ERROR` says so.
+- A retry waits as long as the provider asks, up to an hour, if that is longer
+  than the usual delay.
+- When flex has no spare capacity, `ERROR` says so and where the tier is set.
+
 ## 0.11.0
 - Whoever runs the machine can write `/etc/agent/LAWS.md`. Its content reaches
   every agent, subagents included, right after the system prompt and before

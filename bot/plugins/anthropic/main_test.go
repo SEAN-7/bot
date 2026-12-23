@@ -672,3 +672,58 @@ func TestEmptyReply(t *testing.T) {
 		t.Fatalf("%+v %v", r, r.Error)
 	}
 }
+
+func TestSpeed(t *testing.T) {
+	const reply = `{"content":[{"type":"text","text":"done"}],"usage":{"output_tokens":1,"speed":"fast"}}`
+	for _, tc := range []struct {
+		model, allowed string
+		chosen, sent   any
+		beta, err      string
+	}{
+		{"claude-opus-5-5", "", nil, nil, "", ""},
+		{"claude-opus-5-5", "", "fast", "fast", "", ""},
+		{"claude-opus-5-5", "", "standard", nil, "", ""},
+		{"claude-opus-5", "", "fast", "fast", "fast-mode-2026-02-01", ""},
+		{"claude-opus-5", "standard", "fast", nil, "", ""},
+		{"claude-opus-5-5", "fast,standard", nil, "fast", "", ""},
+		{"claude-opus-5-5", "", "warp", nil, "", "standard, fast"},
+		{"claude-opus-5-5", "warp", nil, nil, "", "SPEEDS"},
+	} {
+		api := &fakeAPI{status: 200, body: reply}
+		h := newHandler(api.serve(t))
+		h.speeds = tc.allowed
+		options := map[string]any{}
+		if tc.chosen != nil {
+			options["speed"] = tc.chosen
+		}
+		r := complete(t, h, proto.CompleteRequest{Model: tc.model, Options: options, Messages: []proto.Message{{Role: "user", Content: "go"}}})
+		if tc.err != "" {
+			if r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || !strings.Contains(r.Error.Message, tc.err) || len(api.requests) != 0 {
+				t.Errorf("%+v: %+v", tc, r.Error)
+			}
+			continue
+		}
+		if r.Error != nil || r.Usage.Tier != "fast" {
+			t.Fatalf("%+v: %+v %v", tc, r.Usage, r.Error)
+		}
+		if got := api.requests[0]; got.body["speed"] != tc.sent || got.header.Get("anthropic-beta") != tc.beta {
+			t.Errorf("%+v: speed %v, beta %q", tc, got.body["speed"], got.header.Get("anthropic-beta"))
+		}
+	}
+	if v := (handler{speeds: "standard"}).Describe().Models[0].Options["speed"].Values; len(v) != 1 || v[0] != "standard" {
+		t.Errorf("advertised %v", v)
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("retry-after", "3")
+		w.WriteHeader(429)
+		io.WriteString(w, `{"error":{"type":"rate_limit_error","message":"slow down"}}`)
+	}))
+	defer srv.Close()
+	r := complete(t, newHandler(srv), proto.CompleteRequest{Messages: []proto.Message{{Role: "user", Content: "go"}}})
+	if r.Error == nil || r.Error.Kind != "" || r.Error.RetryAfterMS != 3000 {
+		t.Fatalf("%+v", r.Error)
+	}
+}

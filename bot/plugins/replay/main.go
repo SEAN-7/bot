@@ -1,7 +1,8 @@
 // Command replay is a scripted provider plugin for tests.
 //
 // REPLAY_SCRIPT is JSONL: a header {"models":[...]} followed by one step per
-// line: {"match","text","command","wait","usage","opaque","error"}. Each complete
+// line: {"match","text","command","wait","usage","opaque","error","error_kind",
+// "retry_after_ms"}. Each complete
 // request consumes the first unconsumed step whose match is empty or appears
 // in the request. REPLAY_LOG records {"index","request"} per call; a step is
 // consumed once its index is in the log. With no step left, the reply is
@@ -29,6 +30,7 @@ type step struct {
 	Opaque  json.RawMessage `json:"opaque"`
 	Error   string          `json:"error"`
 	Kind    string          `json:"error_kind"`
+	RetryMS int             `json:"retry_after_ms"`
 }
 
 type handler struct{}
@@ -139,7 +141,7 @@ func (handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.Co
 	}
 	s := steps[index]
 	if s.Error != "" {
-		return proto.CompleteResponse{Error: &proto.Error{Message: s.Error, Kind: s.Kind}}
+		return proto.CompleteResponse{Usage: s.Usage, Error: &proto.Error{Message: s.Error, Kind: s.Kind, RetryAfterMS: s.RetryMS}}
 	}
 	return proto.CompleteResponse{Text: s.Text, Command: s.Command, Wait: s.Wait, Usage: s.Usage, Opaque: s.Opaque}
 }

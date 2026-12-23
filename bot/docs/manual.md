@@ -170,7 +170,9 @@ long. Each call's token usage is in your journal; its four counts add up to
 the context in use.
 
 **Provider failures.** A failed call is retried with delays doubling from
-2 seconds to 10 minutes. After 3 consecutive failures, "Provider failing
+2 seconds to 10 minutes, or after the wait the provider asks for if that is
+longer (up to an hour). A run that is retrying keeps the configuration it
+started with. After 3 consecutive failures, "Provider failing
 since TIME: ERROR" is written to your `ERROR`; the next successful call
 clears it. A call the provider rejects as invalid (a bad option, say) is
 not retried: the run ends, "Provider rejected the request: ERROR" is
@@ -230,6 +232,20 @@ calls. Its options are `reasoning_effort` and `max_output_tokens` (including
 reasoning). Supported values depend on the model. The journal’s `opaque`
 field holds the output items for replay within the run. A fresh run starts
 without them. `openai-compatible` uses Chat Completions.
+
+**Processing tier.** An option sets the tier your calls are processed at,
+which affects their price and speed:
+- `openai` and `openai-compatible`: `service_tier`, one of `default`, `flex`,
+  `priority` (also accepted as `fast`) and `ultrafast`;
+- `anthropic`: `speed`, `standard` or `fast`.
+
+Without the option none is sent and the provider's default applies. Any other
+value is rejected before the call. Which models have which tiers is the
+provider's to say, and it may serve a call at another tier than the one asked
+for: `tier` in the journal's `usage` is what it says it used. The harness never
+retries a call at another tier. Whoever runs the machine can limit the tiers;
+`providers.json` then lists only the allowed ones, and the first of them
+replaces a missing or other value.
 
 ## Laws
 
@@ -306,12 +322,15 @@ this precedence; it does not enforce it.
   (config and harness version), `inbox` (each file with its label; a shown
   image also gets `image: {media_type, bytes, sha256, copy}`), `assistant` (the reply, its command and wait, and the call's
   `usage`: `input_tokens`, `output_tokens`, `cache_read_tokens`,
-  `cache_write_tokens`), `result` (exactly what the model got), `note` and
+  `cache_write_tokens`, and `tier` if the provider reports the processing tier
+  or speed that served the call), `result` (exactly what the model got), `note` and
   `end` (with `reason`: `done`, `context`, `removed` and others).
 - Each failed model call, including each failed retry, adds a
-  `provider_error` record with UTC timestamp `t`, `kind` and `message`.
+  `provider_error` record with UTC timestamp `t`, `kind` and `message`, and
+  `usage` if the call was answered but the answer refused.
   The kind comes from the plugin and defaults to `retryable`. A message
-  containing a configured setting value is replaced with `[redacted]`.
+  containing a configured setting value, other than a tier name, is replaced
+  with `[redacted]`.
   If the harness cannot run the plugin or read its response, the kind is
   `plugin_error` and the message is "Provider plugin call failed".
 - The directory also holds a copy of each shown image as

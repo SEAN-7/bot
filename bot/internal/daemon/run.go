@@ -221,19 +221,26 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 func (a *agent) complete(ctx context.Context, j *journal.Writer, cfg plugin.Config, system []proto.Segment, messages []proto.Message) (proto.CompleteResponse, error) {
 	req := proto.CompleteRequest{Model: cfg.Model, Options: cfg.Options, System: system, Tools: []proto.Tool{proto.ShTool()}, Messages: messages}
 	delay := a.d.cfg.RetryBase
+	var wait time.Duration // delay, or longer if the provider asks
 	var since time.Time
 	for failures := 0; ; failures++ {
 		resp, err := a.d.runner.Complete(ctx, cfg.Provider, req)
 		if err != nil {
 			// Runner failures can include privileged paths or malformed plugin output.
 			kind, message := "plugin_error", "Provider plugin call failed"
+			wait = delay
 			if e, ok := err.(*plugin.ProviderError); ok {
 				kind, message = e.Kind, e.Message
+				wait = max(delay, e.RetryAfter)
 				if kind == "" {
 					kind = "retryable"
 				}
 			}
-			a.checkJournal(j.Record("provider_error", map[string]any{"kind": kind, "message": message}))
+			record := map[string]any{"kind": kind, "message": message}
+			if resp.Usage != (proto.Usage{}) { // charged for all the same
+				record["usage"] = resp.Usage
+			}
+			a.checkJournal(j.Record("provider_error", record))
 		}
 		if err == nil || plugin.IsContextOverflow(err) || plugin.IsInvalidRequest(err) {
 			if failures >= a.d.cfg.ErrorAfter {
@@ -254,7 +261,7 @@ func (a *agent) complete(ctx context.Context, j *journal.Writer, cfg plugin.Conf
 		select {
 		case <-ctx.Done():
 			return resp, ctx.Err()
-		case <-time.After(delay):
+		case <-time.After(wait):
 		}
 		delay = min(delay*2, a.d.cfg.RetryMax)
 	}

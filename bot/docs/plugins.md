@@ -51,8 +51,10 @@ definition) and `messages`:
 - `{role: "tool", call_id, content}`
 
 The response is `{text, command, wait, usage: {input_tokens, output_tokens,
-cache_read_tokens, cache_write_tokens}, opaque}` or `{error: {message,
-kind}}`. `wait` is the model's argument passed through unchanged (absent
+cache_read_tokens, cache_write_tokens, tier}, opaque}` or `{error: {message,
+kind, retry_after_ms}}`. `usage.tier` (optional) is the processing tier or
+speed the provider says served the call; `usage` can accompany an error if the
+call was charged for. `wait` is the model's argument passed through unchanged (absent
 means the default). The daemon assigns `call_id`; `opaque` is stored on the
 assistant message and returned in later requests (reasoning blocks,
 signatures). The Anthropic and OpenAI-compatible plugins require their
@@ -68,7 +70,8 @@ both fields, including when forwarding provider responses.
 error: return it as it is. The daemon sends the same request once more in a
 run, and the next empty reply ends the run.
 
-**Error kinds.** A failed call without a `kind` is retried with backoff.
+**Error kinds.** A failed call without a `kind` is retried with backoff, and
+no sooner than `retry_after_ms` (optional), the wait the provider asks for.
 `kind: "context_overflow"` (the request exceeds the model's context
 window, or the provider's request size limit) is not retried: the run ends
 with a context reset, or on a run's first call with an error the agent's
@@ -85,6 +88,25 @@ through and the model learns what happened.
 
 The daemon interprets only `image_types` and the error kinds; `usage` is
 journaled and `caching` cached in `providers.json`, neither interpreted.
+
+## Limiting the processing tier
+
+The reference plugins read one more variable from the credentials file:
+`SERVICE_TIERS` (`openai`, `openai-compatible`; values `default`, `flex`,
+`priority` or `fast`, `ultrafast`) or `SPEEDS` (`anthropic`; `standard`,
+`fast`). It is a comma-separated list of the values agents may use. An option
+that is missing or not in the list becomes the list's first value, and
+`describe` offers only the list. An invalid list is an error from `describe`,
+and `invalid_request` from `complete` before any HTTP request. It is not among
+`describe`'s `settings`, because the installer asks for each of those and fails
+without a terminal.
+
+With only `flex` allowed, a reply that the provider reports as served at
+another tier becomes `invalid_request`, which ends the run. That call may have
+been charged for. A reply that reports no tier is accepted.
+
+The daemon withholds an error message that contains the value of any variable
+in the credentials file, except these two.
 
 ## Reference plugins
 

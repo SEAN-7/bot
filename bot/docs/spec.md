@@ -232,7 +232,8 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
   choice to stay silent, and nothing tells them apart. The same request is sent
   once more, once a run, without the empty reply, so the agent is not prompted.
   The next empty reply ends the run as `done`, with a line in the service log.
-- **Provider failures** are retried in the loop; after 3 consecutive
+- **Provider failures** are retried in the loop, waiting longer than the
+  backoff if the provider asks (`retry_after_ms`); after 3 consecutive
   failures the error goes to `ERROR` and the service log.
 - **Strings.** Every note, the system prompt and the `sh` tool are in
   `internal/daemon/messages.go` and `internal/proto`.
@@ -366,6 +367,16 @@ cannot decode, is always replaced then.
   server's `cached_tokens` as `cache_read_tokens`, and `cache_write_tokens`
   is always 0. Its `caching` text says so and describes OpenAI's automatic
   prefix caching.
+- **Tiers.** `service_tier` (both OpenAI plugins) and `speed` (anthropic) are
+  options like the reasoning level, checked against the known names before the
+  call; what a model supports is the provider's to reject. `SERVICE_TIERS` and
+  `SPEEDS` in the root-only credentials file limit them (see
+  [plugins.md](plugins.md#limiting-the-processing-tier)). They are read on
+  every call, so a change applies from the next one; `providers.json` shows it
+  after `agent provider install`. `speed: standard` is the API's default and is
+  not sent. `fast` on Claude Opus 5 adds the beta header it needs. A
+  `flex_unavailable` error is retried at flex, and its message says that flex
+  has no spare capacity and where the tier is set.
 - **replay**: scripted replies for tests. `REPLAY_SCRIPT` (JSONL responses
   after a header describing models) and optional `REPLAY_LOG`.
 

@@ -63,7 +63,7 @@ func (r *Runner) Complete(ctx context.Context, provider string, req proto.Comple
 	var resp proto.CompleteResponse
 	err := r.run(ctx, provider, req, &resp)
 	if err == nil && resp.Error != nil {
-		err = &ProviderError{Message: resp.Error.Message, Kind: resp.Error.Kind}
+		err = &ProviderError{Message: resp.Error.Message, Kind: resp.Error.Kind, RetryAfter: time.Duration(resp.Error.RetryAfterMS) * time.Millisecond}
 	}
 	return resp, err
 }
@@ -71,8 +71,9 @@ func (r *Runner) Complete(ctx context.Context, provider string, req proto.Comple
 // ProviderError is an error reported by the plugin, as opposed to a failure
 // to run it.
 type ProviderError struct {
-	Message string
-	Kind    string
+	Message    string
+	Kind       string
+	RetryAfter time.Duration
 }
 
 func (e *ProviderError) Error() string { return e.Message }
@@ -89,6 +90,9 @@ func IsInvalidRequest(err error) bool {
 	var p *ProviderError
 	return errors.As(err, &p) && p.Kind == proto.ErrInvalidRequest
 }
+
+// public settings hold tier names, which agents read in providers.json.
+var public = map[string]bool{"SERVICE_TIERS": true, "SPEEDS": true}
 
 func (r *Runner) run(ctx context.Context, provider string, req, resp any) error {
 	if !ValidName.MatchString(provider) {
@@ -132,8 +136,8 @@ func (r *Runner) run(ctx context.Context, provider string, req, resp any) error 
 	}
 	// Completion errors are agent-readable. Withhold messages echoing settings.
 	if c, ok := resp.(*proto.CompleteResponse); ok && c.Error != nil {
-		for _, v := range creds {
-			if v == "" {
+		for k, v := range creds {
+			if v == "" || public[k] {
 				continue
 			}
 			if strings.Contains(c.Error.Message, v) {

@@ -133,6 +133,32 @@ deletes their homes, but keeps their journals:
 sudo rm -r /etc/agent/agents/research
 ```
 
+## Limit the processing tier
+
+Some providers sell the same model at several tiers: OpenAI and OpenRouter have
+`default`, `flex`, `priority` and `ultrafast`, and Anthropic has the speeds
+`standard` and `fast`. An agent can choose one in its `config.json`. To limit
+the choice, add a line to the provider's settings in
+`/etc/agent/credentials/NAME.env`, which no agent can read or change:
+
+```
+SERVICE_TIERS=flex
+```
+
+Use `SPEEDS` for the `anthropic` plugin. The value is a comma-separated list. A
+single value locks the tier. An agent that chooses none, or one that is not
+listed, gets the first. The limit covers every agent that uses the provider and
+applies from the next model call. To show agents the new list, run
+`agent provider install` for that plugin again.
+
+With `SERVICE_TIERS=flex`, a run ends when the provider reports that it served a
+call at another tier. That one call may have been charged at the other tier's
+price. A provider that does not report the tier cannot be checked this way.
+OpenRouter serves a model that has no flex endpoint at its standard price.
+
+The tier that served each call is `tier` in the journal's `usage`, where the
+provider reports it.
+
 ## Watch it
 
 ```bash
@@ -173,7 +199,8 @@ message arrives.
 | `ERROR` says | What to do |
 | --- | --- |
 | `Provider failing since ...` | The provider is refusing or failing calls: often a wrong key or a reached spend limit. The agent keeps retrying, up to 10 minutes apart. To replace the key, see [Change a key or setting](install.md#change-a-key-or-setting). |
-| `Provider rejected the request: ...` | Usually a bad option in the agent's `config.json`. |
+| `Provider failing since ... Flex has no spare capacity ...` | The provider has no room at the flex tier. The agent keeps retrying at flex. Another tier in the agent's `config.json` applies from its next run; restarting the service ends the waiting run, after up to 15 minutes, and starts a new one. A changed `SERVICE_TIERS` applies from the next try. |
+| `Provider rejected the request: ...` | Usually a bad option in the agent's `config.json`. The agent cannot fix it itself, because every run ends before its first command. If it names `SERVICE_TIERS` or `SPEEDS`, see [Limit the processing tier](#limit-the-processing-tier). |
 | `config.json: ...` | The provider or model is not in `/var/lib/agent/providers.json`, or the file is missing or invalid. |
 | `OWNER.md: ...` or `LAWS.md: ...` | It is not a regular file, or cannot be read. |
 | `Agent limit reached ...` | Remove an agent, or raise `max_agents` and restart the service. |

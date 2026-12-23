@@ -231,3 +231,32 @@ func checkProviderErrors(t *testing.T, records []map[string]any, want int, kind,
 		t.Fatalf("got %d provider errors, want %d", count, want)
 	}
 }
+
+// The provider's own wait is kept when it is longer than the backoff, and a
+// failed call that was charged for has its usage journaled.
+func TestProviderWaitAndUsage(t *testing.T) {
+	h := newHarness(t, `{"error":"busy","retry_after_ms":400}`, `{"error":"served at default","error_kind":"invalid_request","usage":{"output_tokens":9,"tier":"default"}}`,
+		`{"text":"done","usage":{"input_tokens":10,"tier":"flex"}}`)
+	h.start()
+	began := time.Now()
+	h.drop(h.mainHome, "go.md", "go")
+	records := h.waitEnds(h.mainID, 1)
+	if took := time.Since(began); took < 400*time.Millisecond {
+		t.Errorf("retried after %s", took)
+	}
+	var usage []any
+	for _, r := range records {
+		if r["type"] == "provider_error" {
+			usage = append(usage, r["usage"])
+		}
+	}
+	if len(usage) != 2 || usage[0] != nil || usage[1] == nil || usage[1].(map[string]any)["tier"] != "default" {
+		t.Errorf("usage %v", usage)
+	}
+	h.drop(h.mainHome, "again.md", "again")
+	for _, r := range h.waitEnds(h.mainID, 2) {
+		if r["type"] == "assistant" && r["usage"].(map[string]any)["tier"] != "flex" {
+			t.Errorf("usage %v", r["usage"])
+		}
+	}
+}

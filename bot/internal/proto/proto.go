@@ -44,18 +44,23 @@ type Message struct {
 	Opaque  json.RawMessage `json:"opaque,omitempty"`
 }
 
+// Usage is what a call used. Tier is the processing tier or speed the provider
+// says served it, if it says.
 type Usage struct {
-	InputTokens      int `json:"input_tokens"`
-	OutputTokens     int `json:"output_tokens"`
-	CacheReadTokens  int `json:"cache_read_tokens"`
-	CacheWriteTokens int `json:"cache_write_tokens"`
+	InputTokens      int    `json:"input_tokens"`
+	OutputTokens     int    `json:"output_tokens"`
+	CacheReadTokens  int    `json:"cache_read_tokens"`
+	CacheWriteTokens int    `json:"cache_write_tokens"`
+	Tier             string `json:"tier,omitempty"`
 }
 
 // Error reports a failed call. Kind lets the daemon tell failures that a
-// retry cannot fix from transient ones.
+// retry cannot fix from transient ones. RetryAfterMS is the shortest wait the
+// provider asks for before a retry.
 type Error struct {
-	Message string `json:"message"`
-	Kind    string `json:"kind,omitempty"`
+	Message      string `json:"message"`
+	Kind         string `json:"kind,omitempty"`
+	RetryAfterMS int    `json:"retry_after_ms,omitempty"`
 }
 
 // ErrContextOverflow: the request exceeds the model's context window. The

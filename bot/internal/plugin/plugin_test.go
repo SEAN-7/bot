@@ -176,3 +176,16 @@ func TestCompletionErrorWithCredentials(t *testing.T) {
 		}
 	}
 }
+
+// A tier's name is no secret: agents read the allowed ones in providers.json.
+func TestTierSettingsAreNotRedacted(t *testing.T) {
+	r := runner(t, `{"error":"flex has no spare capacity"}`)
+	path := filepath.Join(r.CredDir, "replay.env")
+	data, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(data, "SERVICE_TIERS=flex\nSPEEDS=capacity\n"...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Complete(context.Background(), "replay", proto.CompleteRequest{Model: "replay-1"}); err == nil || err.Error() != "flex has no spare capacity" {
+		t.Fatalf("error %v", err)
+	}
+}
