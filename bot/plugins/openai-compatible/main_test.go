@@ -433,6 +433,21 @@ func TestHTTPErrorBecomesError(t *testing.T) {
 	}
 }
 
+// OpenRouter reports a host that fails partway through an answer with status
+// 200 and what was generated so far. It must be retried, not end the run.
+func TestFailureMidAnswer(t *testing.T) {
+	for _, c := range []struct{ choice, want string }{
+		{`{"finish_reason":"error","message":{"role":"assistant","content":null,"reasoning":"Let me"}}`, "partway"},
+		{`{"finish_reason":"error","error":{"code":502,"message":"host disconnected"},"message":{"role":"assistant","content":"Half an"}}`, "host disconnected"},
+		{`{"finish_reason":"error","message":{"role":"assistant","content":null,"tool_calls":[{"id":"c","function":{"name":"sh","arguments":"{\"command\":\"ls\"}"}}]}}`, "partway"},
+	} {
+		r := handlerFor(newFake(t, 200, `{"choices":[`+c.choice+`]}`)).Complete(context.Background(), baseRequest())
+		if r.Error == nil || r.Error.Kind != "" || !strings.Contains(r.Error.Message, c.want) || r.Command != nil || r.Text != "" {
+			t.Errorf("%s: got %+v", c.choice, r)
+		}
+	}
+}
+
 func TestOptionsPassThrough(t *testing.T) {
 	f := newFake(t, 200, textResponse)
 	req := baseRequest()

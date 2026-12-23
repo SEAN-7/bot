@@ -64,6 +64,8 @@
 //     relation to prompt_tokens is undocumented and cache_write_tokens stays 0.
 //   - Errors: non-2xx responses carry {"error":{"message",...}}. Some
 //     compatible servers also return an error object with status 200.
+//     OpenRouter marks a host that failed partway through an answer with
+//     finish_reason "error", sometimes with an error object in the choice.
 package main
 
 import (
@@ -161,7 +163,9 @@ func (e *apiError) overflow() bool {
 
 type chatResponse struct {
 	Choices []struct {
-		Message json.RawMessage `json:"message"`
+		Message      json.RawMessage `json:"message"`
+		FinishReason string          `json:"finish_reason"`
+		Error        *apiError       `json:"error"`
 	} `json:"choices"`
 	Usage struct {
 		PromptTokens        int `json:"prompt_tokens"`
@@ -350,6 +354,12 @@ func parseResponse(data []byte) proto.CompleteResponse {
 	}
 	if r.Error != nil {
 		return fail("API error: %s", r.Error.Message)
+	}
+	if len(r.Choices) > 0 && r.Choices[0].Error != nil {
+		return fail("API error: %s", r.Choices[0].Error.Message)
+	}
+	if len(r.Choices) > 0 && r.Choices[0].FinishReason == "error" {
+		return fail("the model host failed partway through the answer")
 	}
 	if len(r.Choices) == 0 || len(r.Choices[0].Message) == 0 {
 		return fail("response has no choices: %s", clip(string(data), 2000))
