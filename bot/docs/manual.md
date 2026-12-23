@@ -153,7 +153,8 @@ How the provider caches these between calls, and what that costs, is the
   `~/inbox/` is shown to you.
 
 **Ending a run.** A reply without a command ends the run; the reply goes
-only to your journal. A run also ends when the context is too large (see
+only to your journal. One without text either may be a model failure, so the
+same request is sent once more, once a run; the next empty reply ends it. A run also ends when the context is too large (see
 Context resets), when the harness stops (see Restarts) and when you are
 removed.
 
@@ -288,6 +289,11 @@ this precedence; it does not enforce it.
   reply that ends the run that read it.
 - **To a subagent:** write into `~/agents/NAME/home/inbox/`, which exists
   once NAME is admitted. Your file reaches it with `"from": "owner"`.
+- The recipient must be allowed to read the file. `mktemp`, `umask 077` and
+  mode 640 close it to them; `chmod 644` before the `mv` opens it, and
+  in the inbox only the recipient and the agents above it can reach it. A closed file is delivered as "(could
+  not read NAME: ...)", and its writer gets a note: "Your message NAME was not
+  delivered: ...".
 - The label comes from the file's owner, which the kernel sets: a file
   written by anyone else, or by you into your own inbox, is `data`.
 
@@ -373,9 +379,10 @@ installs plugins and transfers identities for root. See `agent help`.
 
 ## Known limits
 
-- A process keeps the groups it started with: after your owner gains or
-  loses a subagent, a process of yours started earlier sees the change only
-  after restarting.
+- A process keeps the groups it started with. A new subagent's home and inbox
+  are open to you at once, but its journals, its files closed to others and
+  its own subagents are not, to a process of yours started before it was
+  admitted.
 - A default ACL on `~` naming a subagent's user is inherited by harness
   directories created there later.
 - An existing harness directory is left as it is, so one you opened stays

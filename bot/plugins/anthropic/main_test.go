@@ -664,3 +664,11 @@ func TestMissingHistory(t *testing.T) {
 		}
 	}
 }
+
+// A reply with no content is an empty reply, not an error.
+func TestEmptyReply(t *testing.T) {
+	r := parseResponse([]byte(`{"content":[],"stop_reason":"end_turn","usage":{"output_tokens":2}}`))
+	if r.Error != nil || r.Text != "" || r.Command != nil || r.Usage.OutputTokens != 2 {
+		t.Fatalf("%+v %v", r, r.Error)
+	}
+}

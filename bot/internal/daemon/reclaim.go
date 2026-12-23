@@ -85,6 +85,13 @@ func (d *daemon) reclaimSteps(user, agentID string) error {
 		// Persisted before anything is destroyed, so a crash at any later
 		// step is finished on the next start instead of handing out the user.
 		{"mark", func() error { return d.markRemoved(user, agentID) }},
+		// The home and inbox name the parent's uid, and the parent's user may
+		// go while a later step keeps failing here: a new agent given that
+		// uid must not get in. A failure is tried again with the rest.
+		{"close", func() error {
+			d.runAs(user, `chmod 700 "$HOME" `+shellQuote(d.cfg.Inbox(user)))
+			return nil
+		}},
 		{"linger", func() error { return sys.DisableLinger(user) }},
 		// Before the kill loop, so no cron job starts after it.
 		{"crontab", func() error { return sys.RemoveCrontab(user) }},
@@ -136,7 +143,7 @@ func (d *daemon) revokeInbox(user, agentID string) {
 	}
 	cred, err := d.cfg.LookupUser(user)
 	if err == nil {
-		err = d.cfg.System.ShareInbox(parent, d.cfg.Inbox(parent), credUID(cred), false)
+		err = d.cfg.System.Share(parent, d.cfg.Inbox(parent), credUID(cred), "")
 	}
 	if err != nil {
 		d.cfg.Logger.Printf("%s: revoke inbox access of %s: %v", parent, user, err)
@@ -182,9 +189,11 @@ func (d *daemon) sweepTmp(user string) error {
 
 // clearHome empties the user's home, as the user: what a previous user of
 // the name left behind must not reach a new one. Directories are made
-// writable first, since a module cache is read-only.
+// writable first, since a module cache is read-only. Access granted on the
+// home or the inbox goes too.
 func (d *daemon) clearHome(user string) error {
-	return d.runAs(user, `find "$HOME" -mindepth 1 -maxdepth 1 -exec sh -c 'chmod -R u+rwX "$@" 2>/dev/null; rm -rf "$@"' sh {} +`)
+	inbox := shellQuote(d.cfg.Inbox(user))
+	return d.runAs(user, `setfacl -b "$HOME" `+inbox+` && chmod 2750 "$HOME" && chmod 1770 `+inbox+` && find "$HOME" -mindepth 1 -maxdepth 1 -exec sh -c 'chmod -R u+rwX "$@" 2>/dev/null; rm -rf "$@"' sh {} +`)
 }
 
 // runAs runs a shell command as user, in its home, and reports a non-zero

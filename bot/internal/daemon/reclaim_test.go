@@ -443,3 +443,21 @@ func TestHomeLinkNotRestored(t *testing.T) {
 		t.Fatalf("admitted %d times", n)
 	}
 }
+
+// A subagent's home and inbox name its parent's uid, so one whose deletion
+// is stuck is closed before the parent's user, and with it the uid, is free.
+func TestStuckChildIsClosed(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	c := makeChild(t, h, "c", true)
+	home := h.childHome(writeConfig(t, filepath.Join(h.childHome(c), "agents", "g")))
+	sys := h.cfg.System.(*fakeSystem)
+	sys.setFail("stop agent-3", errors.New("survived SIGKILL"))
+	os.RemoveAll(c)
+	waitFor(t, "parent deleted", func() bool { return sys.called("userdel agent-2") })
+	for _, dir := range []string{home, h.cfg.Inbox("agent-3")} {
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v %v", dir, info, err)
+		}
+	}
+}

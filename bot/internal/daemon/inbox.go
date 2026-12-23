@@ -165,15 +165,18 @@ func (a *agent) collectInbox(j *journal.Writer, imageTypes []string) ([]inboxRec
 		}
 		// Leave the file pending if its record cannot be saved.
 		a.checkJournal(j.Record("inbox", fields))
-		if err := moveInbox(a, path, filepath.Join(processed, target)); err != nil {
+		if merr := moveInbox(a, path, filepath.Join(processed, target)); merr != nil {
 			a.checkJournal(j.UndoLast())
 			if len(records) == 0 {
-				return nil, nil, err
+				return nil, nil, merr
 			}
 			// The model gets what was moved; this file waits for the next
 			// collection, and nothing is journaled for it yet.
-			a.logf("inbox: %v", err)
+			a.logf("inbox: %v", merr)
 			return records, shown, nil
+		}
+		if errors.Is(err, fs.ErrPermission) {
+			a.reportUnreadable(e)
 		}
 		records = append(records, r)
 		if img != nil {
@@ -189,16 +192,47 @@ func (a *agent) collectInbox(j *journal.Writer, imageTypes []string) ([]inboxRec
 // for its running subagent NAME, and "data" for anyone else, the agent and
 // the harness's own notes included.
 func (a *agent) label(uid int) string {
-	if uid == a.parent.uid() {
+	switch s := a.sender(uid); s {
+	case nil:
+		return "data"
+	case a.parent:
 		return "owner"
+	default:
+		return "agents/" + filepath.Base(s.ctrl)
+	}
+}
+
+// sender is the agent's parent or running subagent with this uid, or nil.
+func (a *agent) sender(uid int) *agent {
+	if uid == a.parent.uid() {
+		return a.parent
 	}
 	d := a.d
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, c := range d.agents {
 		if c.parent == a && c.uid() == uid {
-			return "agents/" + filepath.Base(c.ctrl)
+			return c
 		}
 	}
-	return "data"
+	return nil
+}
+
+// reportUnreadable tells the owner of a file whose permissions close it to
+// the agent. The harness does not read it for the agent: the uid says whose
+// the file is, not who put it here, and the agent can move another's private
+// file into its own inbox.
+func (a *agent) reportUnreadable(e fsio.Entry) {
+	to := a.sender(e.UID)
+	if to == nil || to == a.d.root { // root has no inbox
+		a.logf("inbox: may not read %q", e.Name)
+		return
+	}
+	name := "your owner"
+	if to == a.parent {
+		name = "agents/" + filepath.Base(a.ctrl)
+	}
+	if err := a.d.writeNote(to, "unreadable", fmt.Sprintf(MsgUnreadableFmt, e.Name, name)); err != nil {
+		a.logf("notify sender: %v", err)
+	}
 }

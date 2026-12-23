@@ -372,7 +372,7 @@ func TestGrandchildAdmitted(t *testing.T) {
 		t.Fatal(sys)
 	}
 	// The grandchild may write into its parent's inbox, the parent into main's.
-	if !sys.inOrder("grant agent-1 "+itoa(os.Getuid()), "grant agent-2 "+itoa(os.Getuid())) {
+	if !sys.inOrder("grant agent-1 "+itoa(os.Getuid())+" wx", "grant agent-2 "+itoa(os.Getuid())+" wx") {
 		t.Fatal(sys)
 	}
 	// The grandchild's id is its path from root, so its journals sit inside

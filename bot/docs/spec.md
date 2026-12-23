@@ -228,6 +228,10 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
 - **First-call guard.** A `context_overflow` on a run's first call writes
   `ERROR` instead of the reset note and waits for new input, so resets
   cannot loop.
+- **Empty replies.** One with neither text nor a command may be a failure or a
+  choice to stay silent, and nothing tells them apart. The same request is sent
+  once more, once a run, without the empty reply, so the agent is not prompted.
+  The next empty reply ends the run as `done`, with a line in the service log.
 - **Provider failures** are retried in the loop; after 3 consecutive
   failures the error goes to `ERROR` and the service log.
 - **Strings.** Every note, the system prompt and the `sh` tool are in
@@ -249,8 +253,13 @@ the kernel's record of who wrote it is the label (see Labels).
   filesystem with the homes, so a file staged in a home is renamed in.
 - **Down.** The inbox's group is the agent's own, whose members are its
   ancestors (see Groups), so its parent writes straight into it; the
-  sticky bit keeps anyone from removing or renaming another's file. Root
-  writes into a top-level agent's inbox as root.
+  sticky bit keeps anyone from removing or renaming another's file. At
+  admission the parent's uid also gets the group's access to the home (`rx`)
+  and the inbox (`rwx`), by `setfacl` run as the child: the command that
+  created the child started before the group existed. A removed agent's
+  home and inbox are closed (0700) first, in case its parent's uid is reused
+  before they are gone, and what a home or inbox left behind grants is cleared
+  before a new agent gets it. Root writes into a top-level agent's inbox as root.
 - **Up.** At admission the daemon grants the child's uid `wx` on the
   parent's inbox by running `setfacl -m u:UID:wx` on it as the parent
   through `shell.Run` (never as root), and each run links `~/owner` in the
@@ -262,6 +271,12 @@ the kernel's record of who wrote it is the label (see Labels).
 - **Links.** The helper never reads through a symlink: a child that
   swapped its own inbox file for a link cannot make its parent's harness
   read what the link points at; the file is reported unreadable instead.
+- **Unreadable.** A file closed to the recipient is delivered as an error, and
+  its owner, if it is the recipient's parent or running subagent, gets a note;
+  otherwise the service log does. The harness never reads or opens it with
+  more rights than the recipient's: a file's uid says whose it is, not who put
+  it there, and an agent can move another's private file from a shared
+  directory into its own inbox.
 - Nothing is logged: the inbound side is in the recipient's journal, with
   its label.
 

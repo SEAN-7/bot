@@ -215,9 +215,6 @@ func parseOutput(items []json.RawMessage) proto.CompleteResponse {
 			reply.Command, reply.Wait, history.CallID = &args.Command, args.Wait, item.CallID
 		}
 	}
-	if reply.Text == "" && reply.Command == nil {
-		return failure("", "missing message or sh call")
-	}
 	reply.Opaque, _ = json.Marshal(history)
 	return reply
 }

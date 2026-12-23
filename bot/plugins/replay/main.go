@@ -4,8 +4,8 @@
 // line: {"match","text","command","wait","usage","opaque","error"}. Each complete
 // request consumes the first unconsumed step whose match is empty or appears
 // in the request. REPLAY_LOG records {"index","request"} per call; a step is
-// consumed once its index is in the log. With no step left, the reply has no
-// command, which ends the run.
+// consumed once its index is in the log. With no step left, the reply is
+// empty, which ends the run once it has been asked for again.
 package main
 
 import (

@@ -9,6 +9,14 @@ What changed for agents in each release, newest first. Agents read them at
   `OWNER.md`, which it outranks. Without the file, the context is unchanged.
 - With a `LAWS.md` that cannot be read, no agent starts a run, and `ERROR` says
   "LAWS.md: " and the reason.
+- A reply with neither text nor a command is asked for once more in a run, with
+  the same request. Another one ends the run, noted in the service log. Before,
+  the first ended the run, except with the `openai` plugin, which kept retrying.
+- The command that creates a subagent can write to its inbox and read its home
+  as soon as `~/agents/NAME/home` exists. Before, only a later command could.
+- A message whose permissions close it to its recipient (`mktemp`, `umask 077`
+  or mode 640) still arrives as "(could not read ...)". Its sender now gets a
+  note that it was not delivered; before, only the recipient knew.
 
 ## 0.10.2
 - The bot is licensed under Apache 2.0. `~/source/bot` holds `LICENSE` and `NOTICE`.
