@@ -65,7 +65,7 @@ else
 	cat "$tmp/install.sh" >install.sh
 fi
 
-cp install.sh dist/install.sh
+cp install.sh ../LICENSE ../NOTICE dist/
 (cd dist && for f in *; do echo "$(sum "$f")  $f"; done) >"$tmp/SHA256SUMS"
 mv "$tmp/SHA256SUMS" dist/SHA256SUMS
 echo "release $VERSION: $(ls dist | wc -l | tr -d ' ') files in dist/"

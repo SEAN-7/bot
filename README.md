@@ -71,3 +71,8 @@ The harness is in `bot/`, a Go module that uses only the standard library. `sh t
 runs every test, the privilege tests as root in a private copy of the
 machine's directories. [AGENTS.md](AGENTS.md) has the workflow and
 release steps.
+
+## Licence
+
+[Apache 2.0](LICENSE). It comes as is, with no warranty. [NOTICE](NOTICE) covers
+the Go code in the release binaries.

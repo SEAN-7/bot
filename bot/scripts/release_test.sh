@@ -54,6 +54,8 @@ GIT_ALLOW_PROTOCOL=file checkout_source "$offline/source.bundle" "$tmp/offline-s
 download agent-linux-amd64 "$tmp/binary"
 cmp "$tmp/binary" dist/agent-linux-amd64
 test -f "$offline/plugin-openai-linux-amd64"
+test -s "$offline/LICENSE"
+test -s "$offline/NOTICE"
 if download missing "$tmp/missing" 2>/dev/null; then exit 1; fi
 
 sed 's/^\(SHA_agent_linux_amd64=\).*/\10000/' install.sh >"$backup/corrupt" && cp "$backup/corrupt" install.sh

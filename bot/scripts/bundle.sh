@@ -10,6 +10,6 @@ git bundle create "$tmp/source.bundle" "refs/tags/v$1"
 cd dist
 for arch in amd64 arm64; do
 	file="agent-offline-linux-$arch.tar.gz"
-	tar -czf "$file" install.sh "agent-linux-$arch" plugin-*-linux-"$arch" -C "$tmp" source.bundle
+	tar -czf "$file" LICENSE NOTICE install.sh "agent-linux-$arch" plugin-*-linux-"$arch" -C "$tmp" source.bundle
 	sha256sum "$file" >>SHA256SUMS
 done
