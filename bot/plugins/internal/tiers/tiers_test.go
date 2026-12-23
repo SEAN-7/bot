@@ -98,7 +98,7 @@ func TestCheckServed(t *testing.T) {
 			}
 			continue
 		}
-		if r.Command != nil || r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || !strings.Contains(r.Error.Message, tc.served) || !strings.Contains(r.Error.Message, "only flex") {
+		if r.Command != nil || r.Error == nil || r.Error.Kind != proto.ErrWrongTier || !strings.Contains(r.Error.Message, tc.served) || !strings.Contains(r.Error.Message, "only flex") {
 			t.Errorf("%+v: %+v", tc, r.Error)
 		}
 	}

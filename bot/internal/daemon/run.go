@@ -153,6 +153,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 	}
 	messages := []proto.Message{{Role: "user", Content: encodeRecords(records), Images: shown}}
 	retried := false
+	var rejected error // why config.json's settings gave way to the last working ones
 	for n := 1; ; n++ {
 		resp, err := a.complete(ctx, j, cfg, system, messages)
 		if plugin.IsContextOverflow(err) {
@@ -165,8 +166,24 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 			}
 			return "context"
 		}
+		if plugin.IsWrongTier(err) { // it may have been charged for, so nothing more is tried
+			a.reportError(err.Error())
+			return "invalid"
+		}
 		if plugin.IsInvalidRequest(err) {
-			a.reportError(fmt.Sprintf(MsgInvalidRequestFmt, err))
+			if n == 1 && rejected == nil {
+				if last, model, ok := a.lastWorking(cfg); ok {
+					a.fallBack(j, cfg, last, model, err, &messages[0])
+					cfg, imageTypes, rejected = last, model.ImageTypes, err
+					n = 0 // the next call is still the run's first
+					continue
+				}
+			}
+			if n == 1 && rejected != nil {
+				a.reportError(fmt.Sprintf(MsgFallbackFailedFmt, rejected, err))
+			} else {
+				a.reportError(fmt.Sprintf(MsgInvalidRequestFmt, err))
+			}
 			return "invalid"
 		}
 		if err != nil {
@@ -242,7 +259,7 @@ func (a *agent) complete(ctx context.Context, j *journal.Writer, cfg plugin.Conf
 			}
 			a.checkJournal(j.Record("provider_error", record))
 		}
-		if err == nil || plugin.IsContextOverflow(err) || plugin.IsInvalidRequest(err) {
+		if err == nil || plugin.IsContextOverflow(err) || plugin.IsInvalidRequest(err) || plugin.IsWrongTier(err) {
 			if failures >= a.d.cfg.ErrorAfter {
 				a.clearError()
 			}

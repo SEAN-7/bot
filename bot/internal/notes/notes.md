@@ -12,6 +12,11 @@ What changed for agents in each release, newest first. Agents read them at
 - The journal's `usage` has `tier`, the tier or speed the provider says served
   the call, if it says. If only flex is allowed and another tier served a call,
   the run ends and `ERROR` says so.
+- If the provider rejects a run's first call and `config.json` differs from the
+  settings of your last successful call, made to the same provider, the run goes on
+  with those settings and says so. If that last call was to another provider, the
+  run ends. `config.json` is not changed. Before, every run ended until someone
+  else corrected the file.
 - A retry waits as long as the provider asks, up to an hour, if that is longer
   than the usual delay.
 - When flex has no spare capacity, `ERROR` says so and where the tier is set.

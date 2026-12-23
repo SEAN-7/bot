@@ -178,6 +178,15 @@ clears it. A call the provider rejects as invalid (a bad option, say) is
 not retried: the run ends, "Provider rejected the request: ERROR" is
 written to your `ERROR`, and the next successful call clears it.
 
+**Rejected settings.** If that happens on a run's first call and `config.json`
+differs from the settings of your last successful call, and that call was to
+the same provider, the run goes on with those settings, all of them, and does not end. A line after the inbox records
+gives the rejected settings, the provider's message and the settings in use;
+the journal has it as a `fallback` record. `config.json` is not changed, so the
+next run tries it again. The run ends as above if no earlier call succeeded, if
+the last successful one was to another provider, if those settings are rejected
+too, or if their model is no longer in `providers.json`. The machine's tier limit applies to them as well.
+
 **Restarts.** When the harness stops (an upgrade or a restart), it starts
 no new runs and lets running ones finish for up to 15 minutes; any still
 going are interrupted. When the harness next starts, a run whose journal
@@ -323,7 +332,8 @@ this precedence; it does not enforce it.
   image also gets `image: {media_type, bytes, sha256, copy}`), `assistant` (the reply, its command and wait, and the call's
   `usage`: `input_tokens`, `output_tokens`, `cache_read_tokens`,
   `cache_write_tokens`, and `tier` if the provider reports the processing tier
-  or speed that served the call), `result` (exactly what the model got), `note` and
+  or speed that served the call), `fallback` (`config`, the settings a run went
+  on with after its own were rejected, and `text`, what you were told), `result` (exactly what the model got), `note` and
   `end` (with `reason`: `done`, `context`, `removed` and others).
 - Each failed model call, including each failed retry, adds a
   `provider_error` record with UTC timestamp `t`, `kind` and `message`, and

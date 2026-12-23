@@ -189,15 +189,18 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 	if err != nil {
 		return failure("", "invalid OpenAI response")
 	}
+	u := result.Usage
+	usage := proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached), CacheReadTokens: u.Details.Cached, OutputTokens: u.Output, Tier: result.Tier}
 	if result.Status == "incomplete" {
-		return failure(proto.ErrInvalidRequest, "incomplete response: "+result.Incomplete.Reason)
+		reply := failure(proto.ErrInvalidRequest, "incomplete response: "+result.Incomplete.Reason)
+		reply.Usage = usage
+		return reply
 	}
 	if result.Status != "completed" {
 		return failure("", "unexpected response status: "+result.Status)
 	}
 	reply := parseOutput(result.Output)
-	u := result.Usage
-	reply.Usage = proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached), CacheReadTokens: u.Details.Cached, OutputTokens: u.Output, Tier: result.Tier}
+	reply.Usage = usage
 	return reply
 }
 

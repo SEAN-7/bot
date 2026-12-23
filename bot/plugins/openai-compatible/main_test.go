@@ -609,7 +609,7 @@ func TestServiceTier(t *testing.T) {
 	if r := ask(f, "", map[string]any{"service_tier": "cheap"}); r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || len(f.bodies) != 1 {
 		t.Errorf("%+v, %d requests", r.Error, len(f.bodies))
 	}
-	if r := ask(f, "flex", map[string]any{"service_tier": "priority"}); f.bodies[1]["service_tier"] != "flex" || r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || r.Usage.OutputTokens != 9 {
+	if r := ask(f, "flex", map[string]any{"service_tier": "priority"}); f.bodies[1]["service_tier"] != "flex" || r.Error == nil || r.Error.Kind != proto.ErrWrongTier || r.Usage.OutputTokens != 9 {
 		t.Errorf("%+v %v", r, f.bodies[1]["service_tier"])
 	}
 	// OpenRouter's code is the status; the host's own error is nested.

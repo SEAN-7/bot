@@ -160,8 +160,12 @@ func TestServiceTier(t *testing.T) {
 	if v := (handler{}).Describe().Models[0].Options["service_tier"].Values; !reflect.DeepEqual(v, []any{"flex"}) {
 		t.Fatalf("advertised %v", v)
 	}
-	if r := ask(object{"service_tier": "priority"}); body["service_tier"] != "flex" || r.Error == nil || r.Error.Kind != proto.ErrInvalidRequest || r.Usage.OutputTokens != 9 {
+	if r := ask(object{"service_tier": "priority"}); body["service_tier"] != "flex" || r.Error == nil || r.Error.Kind != proto.ErrWrongTier || r.Usage.OutputTokens != 9 {
 		t.Fatalf("%+v %v", r, body)
+	}
+	reply = `{"status":"incomplete","service_tier":"default","usage":{"output_tokens":9}}`
+	if r := ask(nil); r.Error == nil || r.Error.Kind != proto.ErrWrongTier {
+		t.Fatalf("incomplete at another tier: %+v", r.Error)
 	}
 	status, header, reply = 429, "1500", `{"error":{"code":"flex_unavailable","message":"busy"}}`
 	if r := ask(nil); r.Error == nil || r.Error.Kind != "" || r.Error.RetryAfterMS != 1500 || !strings.Contains(r.Error.Message, "no spare capacity") {

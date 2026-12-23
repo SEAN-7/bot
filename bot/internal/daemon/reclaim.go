@@ -106,6 +106,9 @@ func (d *daemon) reclaimSteps(user, agentID string) error {
 			if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 				return nil // never ran: nothing to hand on
 			}
+			if err := journal.MarkRemoved(dir); err != nil {
+				return err
+			}
 			gid, err := d.ancestorGid(agentID)
 			if err != nil {
 				return err

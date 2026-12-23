@@ -235,6 +235,16 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
 - **Provider failures** are retried in the loop, waiting longer than the
   backoff if the provider asks (`retry_after_ms`); after 3 consecutive
   failures the error goes to `ERROR` and the service log.
+- **Last working settings.** An `invalid_request` on a run's first call would
+  end every run before the agent could mend `config.json`. The run instead goes
+  on, once, with the config of the agent's newest successful call, found in its
+  journals (`internal/daemon/fallback.go`), if that differs, is for the same
+  provider and still passes the check against `providers.json`. Another
+  provider is never used: it could charge an account, and see messages, that the
+  agent was moved away from. The config is used whole, since dropping one
+  option could raise the price. Removing an agent ends its newest journal with
+  reason `removed`, so a later agent of the same name does not get its
+  settings. A `wrong_tier` error never falls back.
 - **Strings.** Every note, the system prompt and the `sh` tool are in
   `internal/daemon/messages.go` and `internal/proto`.
 

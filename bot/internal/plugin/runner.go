@@ -94,6 +94,13 @@ func IsInvalidRequest(err error) bool {
 // public settings hold tier names, which agents read in providers.json.
 var public = map[string]bool{"SERVICE_TIERS": true, "SPEEDS": true}
 
+// IsWrongTier reports whether err says a tier the machine does not allow served
+// the call.
+func IsWrongTier(err error) bool {
+	var p *ProviderError
+	return errors.As(err, &p) && p.Kind == proto.ErrWrongTier
+}
+
 func (r *Runner) run(ctx context.Context, provider string, req, resp any) error {
 	if !ValidName.MatchString(provider) {
 		return fmt.Errorf("invalid provider name %q", provider)
@@ -143,7 +150,7 @@ func (r *Runner) run(ctx context.Context, provider string, req, resp any) error 
 			if strings.Contains(c.Error.Message, v) {
 				c.Error.Message = "[redacted]"
 			}
-			if strings.Contains(c.Error.Kind, v) && c.Error.Kind != proto.ErrContextOverflow && c.Error.Kind != proto.ErrInvalidRequest {
+			if strings.Contains(c.Error.Kind, v) && c.Error.Kind != proto.ErrContextOverflow && c.Error.Kind != proto.ErrInvalidRequest && c.Error.Kind != proto.ErrWrongTier {
 				c.Error.Kind = ""
 			}
 		}

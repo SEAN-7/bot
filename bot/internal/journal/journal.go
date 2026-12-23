@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -258,11 +259,77 @@ func lastLine(path string) ([]byte, error) {
 
 // MarkInterrupted appends an end record to a run that never finished, so
 // recovery notifies the agent only once.
-func MarkInterrupted(path string) error {
+func MarkInterrupted(path string) error { return appendEnd(path, "interrupted") }
+
+func appendEnd(path, reason string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return err
 	}
 	w := &Writer{f: f, path: path, gid: -1}
-	return w.End("interrupted")
+	return w.End(reason)
+}
+
+// LastWorkingConfig returns the config in use at the newest successful call
+// journaled in dir, or nil. It does not look past the removal of an agent: the
+// runs before it are those of another agent with the same name.
+func LastWorkingConfig(dir string) (json.RawMessage, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range slices.Backward(entries) {
+		if !e.Type().IsRegular() || !IsRun(e.Name()) {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		line, err := lastLine(path)
+		if err != nil {
+			return nil, err
+		}
+		var last struct{ Reason string }
+		if json.Unmarshal(line, &last); last.Reason == removed {
+			return nil, nil
+		}
+		if config, err := workingConfig(path); config != nil || err != nil {
+			return config, err
+		}
+	}
+	return nil, nil
+}
+
+// workingConfig reads a run up to its first reply.
+func workingConfig(path string) (json.RawMessage, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var config json.RawMessage
+	for dec := json.NewDecoder(f); ; {
+		var r struct {
+			Type   string
+			Config json.RawMessage
+		}
+		if dec.Decode(&r) != nil {
+			return nil, nil // the end, or a line cut short by a crash
+		}
+		switch r.Type {
+		case "start", "fallback":
+			config = r.Config
+		case "assistant":
+			return config, nil
+		}
+	}
+}
+
+const removed = "removed"
+
+// MarkRemoved ends the newest run in dir, if any, as its agent's last.
+func MarkRemoved(dir string) error {
+	path, _, err := Latest(dir)
+	if path == "" || err != nil {
+		return err
+	}
+	return appendEnd(path, removed)
 }

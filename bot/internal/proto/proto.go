@@ -71,6 +71,10 @@ const ErrContextOverflow = "context_overflow"
 // option, say). The daemon ends the run and reports it instead of retrying.
 const ErrInvalidRequest = "invalid_request"
 
+// ErrWrongTier: a tier the machine does not allow served the call, which may
+// have been charged for. The daemon ends the run and makes no other call.
+const ErrWrongTier = "wrong_tier"
+
 type CompleteRequest struct {
 	Protocol int            `json:"protocol"`
 	Type     string         `json:"type"`

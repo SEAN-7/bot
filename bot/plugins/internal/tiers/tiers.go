@@ -92,11 +92,11 @@ func (p Policy) Apply(options map[string]any) (map[string]any, error) {
 // the provider has charged for.
 func (p Policy) Check(r proto.CompleteResponse) proto.CompleteResponse {
 	onlyFlex := len(p.allowed) == 1 && p.allowed[0] == "flex"
+	if served := r.Usage.Tier; onlyFlex && served != "" && served != "flex" {
+		return proto.CompleteResponse{Usage: r.Usage, Error: &proto.Error{Kind: proto.ErrWrongTier,
+			Message: fmt.Sprintf("%s allows only flex, but the provider served this call at %s and may have charged for that. The run has ended.", p.setting, served)}}
+	}
 	if r.Error == nil {
-		if served := r.Usage.Tier; onlyFlex && served != "" && served != "flex" {
-			return proto.CompleteResponse{Usage: r.Usage, Error: &proto.Error{Kind: proto.ErrInvalidRequest,
-				Message: fmt.Sprintf("%s allows only flex, but the provider served this call at %s and may have charged for that. The run has ended.", p.setting, served)}}
-		}
 		return r
 	}
 	if strings.Contains(r.Error.Message, FlexUnavailable) {

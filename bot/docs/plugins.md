@@ -77,7 +77,11 @@ window, or the provider's request size limit) is not retried: the run ends
 with a context reset, or on a run's first call with an error the agent's
 owner sees. `kind: "invalid_request"` (the provider rejected the request as
 malformed: a bad option, say) is not retried either: the run ends and the
-message goes to the agent's `ERROR` until a call succeeds.
+message goes to the agent's `ERROR` until a call succeeds. On a run's first
+call, the run may instead go on with the agent's last working settings for the same
+provider.
+`kind: "wrong_tier"` (a tier the machine does not allow served the call, which
+may have been charged for) always ends the run.
 
 **Images.** The harness shows the model any inbox file whose detected
 media type is in the model's `image_types`, bytes unchanged, and checks
@@ -102,8 +106,8 @@ and `invalid_request` from `complete` before any HTTP request. It is not among
 without a terminal.
 
 With only `flex` allowed, a reply that the provider reports as served at
-another tier becomes `invalid_request`, which ends the run. That call may have
-been charged for. A reply that reports no tier is accepted.
+another tier becomes `wrong_tier`, which ends the run. That call may have been
+charged for. A reply that reports no tier is accepted.
 
 The daemon withholds an error message that contains the value of any variable
 in the credentials file, except these two.
