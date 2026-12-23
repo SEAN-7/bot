@@ -383,8 +383,8 @@ the `agent` binary and the release's plugins. It:
 4. Fresh install: asks for a provider, downloads it, verifies it against
    the pinned checksum, installs it with `agent provider install` (which
    prompts for its settings), and asks for a model. Upgrade: reinstalls
-   each installed plugin the same way, keeping the old one with a warning
-   if that fails.
+   each installed plugin of the release the same way, keeping the old one with
+   a warning if that fails. Plugins from elsewhere are left as they are.
 5. Installs and starts the service, then writes `/var/lib/agent/version`.
 6. Fresh install: creates `/etc/agent/agents/main` (0700) and writes its
    `config.json`, saying how to retry if that fails; the daemon admits it.

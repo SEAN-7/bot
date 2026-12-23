@@ -48,6 +48,7 @@ sed '/^# BEGIN CHECKSUMS$/,/^# END CHECKSUMS$/d' install.sh >>"$tmp/tree"
 	for p in $PLUGINS; do
 		for a in $ARCHES; do echo "SHA_plugin_$(printf %s "$p" | tr - _)_linux_$a=$(sum "dist/plugin-$p-linux-$a")"; done
 	done
+	grep "^SHA_cloud_linux_amd64=" install.sh # the hosted worker, built elsewhere
 	echo "# END CHECKSUMS"
 } >"$tmp/block"
 

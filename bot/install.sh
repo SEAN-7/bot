@@ -159,6 +159,8 @@ main() {
 		/usr/local/bin/agent provider install "$1" "$tmp/plugin-$1"
 	}
 
+	shipped() { eval "[ -n \"\${SHA_plugin_$(printf %s "$1" | tr - _)_linux_$ARCH:-}\" ]"; }
+
 	say "Installing agent harness v$VERSION ($ARCH)"
 	# Downloads go to a directory only root can read (mktemp -d makes it
 	# 0700), removed on exit.
@@ -214,6 +216,11 @@ main() {
 		for path in /etc/agent/plugins/*; do
 			[ -f "$path" ] || continue
 			name=$(basename "$path")
+			# A plugin from elsewhere is not this release's to update.
+			if ! shipped "$name"; then
+				say "keeping plugin $name, which is not part of this release"
+				continue
+			fi
 			if ! plugin "$name" >/dev/null; then
 				[ -z "$offline" ] || die "offline plugin update failed: $name"
 				say "warning: could not update plugin $name; keeping the installed version"

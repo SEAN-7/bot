@@ -4,6 +4,8 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.10.0
+- An upgrade leaves a provider plugin that is not part of the release as it
+  is. Before, an offline upgrade stopped there.
 - Provider installation takes a local file. The Anthropic and OpenAI-compatible
   plugins return `invalid_request` if required assistant history is missing.
 - Upgrades require a completed v0.9.0 or later installation. The daemon
