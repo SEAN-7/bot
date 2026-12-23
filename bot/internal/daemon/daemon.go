@@ -5,7 +5,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -108,9 +107,6 @@ func Run(ctx context.Context, cfg Config) error {
 		return errors.New("legacy pool.json: complete the upgrade with v0.9.0 first")
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
-	}
-	if err := cfg.checkRestore(); err != nil {
-		return fmt.Errorf("restore check: %w", err)
 	}
 	d := &daemon{cfg: cfg, agents: map[string]*agent{}, heldBack: map[string]string{}, admitErrs: map[string]string{}, reclaimErrs: map[string]string{}, stop: ctx}
 	settings, err := layout.LoadSettings(cfg.SettingsFile())

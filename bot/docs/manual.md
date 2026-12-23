@@ -404,7 +404,7 @@ this precedence; it does not enforce it.
 Everything you do with the harness is a file (see Messages, Subagents,
 Journal and Configuration); the running harness version is in
 the journal's `start` record. The `agent` command runs the service,
-installs plugins and transfers identities for root. See `agent help`.
+installs plugins and moves agents between machines for root. See `agent help`.
 
 ## Known limits
 

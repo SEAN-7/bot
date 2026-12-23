@@ -74,14 +74,17 @@ supported_upgrade() {
 
 main() {
 	offline=
-	staging=no
+	from=
 	repo="https://github.com/$REPO.git"
 	if [ "${1:-}" = --offline ] && [ "$#" -ge 2 ]; then
 		offline=$(CDPATH= cd "$2" && pwd -P)
 		repo="$offline/source.bundle"
 		export GIT_ALLOW_PROTOCOL=file
 		shift 2
-		if [ "${1:-}" = --stage ]; then staging=yes; shift; fi
+	fi
+	if [ "${1:-}" = --from ] && [ "$#" -ge 2 ]; then
+		from=$2
+		shift 2
 	fi
 	if [ "$#" != 0 ]; then
 		echo "unknown option: $1" >&2
@@ -116,15 +119,14 @@ main() {
 	upgrade=no
 	if [ -e /var/lib/agent/version ] || [ -e /etc/agent/agents/main ]; then upgrade=yes; fi
 
+	if [ -n "$from" ]; then
+		[ "$upgrade" = no ] || die "this machine already has a bot; --from needs one without"
+		[ -r "$from" ] || die "cannot read $from"
+	fi
 	if [ "$upgrade" = no ]; then
 		for path in /home/agent-[0-9]* /home/.inbox/agent-[0-9]*; do
-			[ ! -d "$path" ] || die "existing agent state at $path; stage a clean image before restoring"
+			[ ! -d "$path" ] || die "existing agent state at $path; move it away first"
 		done
-	fi
-	if [ "$staging" = yes ]; then
-		[ "$upgrade" = no ] && [ ! -e /etc/systemd/system/agent.service ] || die "--stage needs a clean image"
-	elif [ -f /var/lib/agent/restore ] && [ "$(cat /var/lib/agent/restore)" = pending ]; then
-		die "restore the staged image first"
 	fi
 
 	if [ "$upgrade" = yes ]; then
@@ -175,6 +177,12 @@ main() {
 	got=$(sha256sum "$tmp/agent" | cut -d' ' -f1)
 	[ "$got" = "$want" ] || die "checksum mismatch for agent-linux-$ARCH: got $got, want $want"
 
+	if [ -n "$from" ]; then
+		chmod 700 "$tmp/agent"
+		say "Checking $from"
+		"$tmp/agent" import "$from" || die "nothing was installed"
+	fi
+
 	install -d -m 755 -o root -g root /var/lib/agent
 	stage=$(mktemp -d /var/lib/agent/.source.XXXXXX)
 	checkout_source "$repo" "$stage/new"
@@ -211,11 +219,7 @@ main() {
 	[ -f /etc/agent/settings.json ] || printf '{"max_agents": 16}\n' >/etc/agent/settings.json
 	chmod 600 /etc/agent/settings.json
 
-	if [ "$staging" = yes ]; then
-		printf pending >/var/lib/agent/restore
-		install -d -m 755 /etc/systemd/system/agent.service.d
-		printf '%s\n' '[Unit]' 'AssertPathExists=/var/lib/agent/restore' >/etc/systemd/system/agent.service.d/restore.conf
-	elif [ "$upgrade" = yes ]; then
+	if [ "$upgrade" = yes ]; then
 		# Upgrade: keep the configuration and refresh installed plugins.
 		for path in /etc/agent/plugins/*; do
 			[ -f "$path" ] || continue
@@ -246,6 +250,9 @@ main() {
 			grep -qF "\"id\": \"$model\"" /var/lib/agent/providers.json && break
 			say "Unknown model: $model"
 		done
+		if [ -n "$from" ]; then
+			/usr/local/bin/agent import "$from" "$provider" "$model" || die "your bot was not started"
+		fi
 	fi
 
 	cat >/etc/systemd/system/agent.service <<'UNIT'
@@ -283,11 +290,6 @@ UNIT
 	elif [ "$(readlink /usr/local/bin/bot)" != agent ]; then
 		say "warning: /usr/local/bin/bot is something else, so the bot command was not installed"
 	fi
-	if [ "$staging" = yes ]; then
-		printf '%s\n' "$VERSION" >/var/lib/agent/version
-		say "Image staged. Restore state and identities before enabling agent."
-		return
-	fi
 	systemctl enable --now agent
 	ROLLBACK=no
 	rm -f /var/lib/agent/manual/manual.md /var/lib/agent/manual/notes.md /var/lib/agent/manual/version || true
@@ -298,6 +300,9 @@ UNIT
 
 	if [ "$upgrade" = yes ]; then
 		say "Upgraded to v$VERSION and started."
+	elif [ -n "$from" ]; then
+		say "Installed v$VERSION with your bot's files. Say hello: bot \"Hello. What do you remember?\""
+		say "  The old one was not stopped. Stop it, or both will do the scheduled work."
 	else
 		# The main agent is a control directory holding its config.json, which
 		# the daemon admits within a second.

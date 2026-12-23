@@ -22,7 +22,6 @@ type System interface {
 	// AddUser creates the agent user name with its own group, home as its
 	// home directory (not created) and the agent id as its GECOS comment.
 	AddUser(name, id, home string) error
-	RestoreUser(a account, home string) error
 	// DeleteUser removes the user, its group and its home. A user that is
 	// already gone is not an error.
 	DeleteUser(name string) error
@@ -70,14 +69,6 @@ func newExecSystem() System {
 
 func (s *execSystem) AddUser(name, id, home string) error {
 	return s.do("useradd", "--no-create-home", "--home-dir", home, "--user-group", "--shell", "/bin/bash", "--comment", id, name)
-}
-
-// RestoreUser keeps the restored home and its numeric owner.
-func (s *execSystem) RestoreUser(a account, home string) error {
-	if err := s.do("groupadd", "-g", fmt.Sprint(a.GID), a.Name); err != nil {
-		return err
-	}
-	return s.do("useradd", "-M", "-N", "-u", fmt.Sprint(a.UID), "-g", a.Name, "-d", home, "-s", "/bin/bash", "-c", a.ID, a.Name)
 }
 
 // DeleteUser runs userdel -r; its exit status 6 means no such user.

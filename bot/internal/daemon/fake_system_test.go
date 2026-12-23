@@ -32,8 +32,6 @@ func (s *fakeSystem) seed(name, id, home string) {
 	s.users[name], s.homes[name] = id, home
 }
 
-func (s *fakeSystem) RestoreUser(a account, home string) error { return s.AddUser(a.Name, a.ID, home) }
-
 func (s *fakeSystem) AddUser(name, id, home string) error {
 	if err := s.record("useradd " + name + " " + id); err != nil {
 		return err
