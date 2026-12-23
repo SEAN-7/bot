@@ -452,32 +452,37 @@ the `agent` binary and the release's plugins. It:
 6. Fresh install: creates `/etc/agent/agents/main` (0700) and writes its
    `config.json`, saying how to retry if that fails; the daemon admits it.
 
-### Offline releases and identity transfer
+### Offline releases
 
 The release workflow packages the installer, binaries for one architecture
 and a Git bundle of the release tag and its ancestors. Offline mode limits
-Git to local files and uses the usual binary and source checksums. Staging
-leaves `/var/lib/agent/restore` set to `pending`. The service waits for
-configured mounts. The daemon checks the guard before creation
-or reclamation. Ordinary installations without a guard retain normal
-offline removal semantics.
+Git to local files and uses the usual binary and source checksums.
 
-The daemon and root's `identities` commands take the same exclusive lock
-on the credentials directory. Export requires a nonempty, settled tree.
-The JSON inventory contains a volume identifier and accounts in name order
-with `Name`, `ID`, `UID` and `GID`. Export writes a matching `.agent-volume`
-in each root control, inbox and log tree. The volume identifier binds a
-set of directories, not individual files or their contents.
+### Export and import
 
-Restore accepts only a pending image with unused account names and IDs.
-UIDs and GIDs must be in 1000–60000. Restore checks parent links, ownership
-and required directories, using numeric credentials for helpers before
-creating users. It checks the resulting account list before replacing the
-pending guard with the volume identifier. Each subsequent start checks
-the volume markers and current passwd mappings. Keep the guard on the
-image. A missing control directory on a guarded restart blocks startup.
-Remove agents while the daemon is running. Admission rebuilds memberships,
-inbox grants and lingering. See the [operator procedure](install.md#move-your-agents-to-a-new-vm).
+`agent export` writes a tar while the daemon runs. It copies every agent's home,
+inbox, journals and crontab, then copies again what changed, until little does.
+For the last round it takes a lock that each command holds while it runs, so no
+command is half done, and freezes the cgroups of the agents' users, which hold
+their timers and services. That pause ends after two minutes at most, and at once
+if the export dies. A run may still be under way; on the new machine it counts
+as interrupted.
+
+The last entry, `contents.json`, lists the format's number, the agents, and each
+file's path, mode, time, size and SHA-256. The list, not the tar headers, is what
+is restored, so a file without it is incomplete. When a name repeats, its last
+entry counts. A file may start with other parts, each ending in a list of its own
+without agents.
+
+`agent import` treats the file as hostile. It reads all of it and checks every
+sum and path before it changes anything, needs a machine without agents, and
+removes what it made if it fails. Each path must be in a tree of a listed agent,
+below a directory that the file also lists. Agents get new users with whatever
+numbers are free. Files belong to them, journals to root. Only the nine
+permission bits are kept, and there are no devices or hard links. Symlinks exist
+only in homes, where an agent could make them itself, and are made last, so
+nothing is written through one. An unread message in an inbox comes back labelled
+`data`: only the kernel's record says who wrote a file, and a file can't bring it.
 
 **Releases** are reproducible (`CGO_ENABLED=0`, `-trimpath`, empty build ID,
 toolchain pinned in `go.mod`). `scripts/release.sh` builds everything and

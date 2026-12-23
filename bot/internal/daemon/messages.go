@@ -24,6 +24,7 @@ const (
 	MsgFallbackFmt       = "The provider rejected the settings in config.json: %s. Its message: %q. This run uses the settings of your last successful call instead: %s. config.json still holds the rejected ones."
 	MsgFallbackImages    = " The model in use does not take the images above, so they are not shown."
 	MsgFallbackFailedFmt = MsgInvalidRequestFmt + ". Its last working settings were rejected too: %v"
+	MsgMovedFmt          = "You now run on another machine. Your files, inbox, journals, crontab and subagents came from a copy made at %s. Programs installed outside a home, files in /tmp and running processes did not come. That machine's clock was set to %s, and this one's is set to %s. The config.json of each agent now says provider %s and model %s. Making the copy did not stop you on the old machine, so you may still be running there too."
 	MsgConfigPrefix      = "config.json: "
 	MsgSubagentFmt       = "Subagent %s did not start: %s"
 	MsgLimitFmt          = "Agent limit reached (max_agents=%d); this agent was not started."

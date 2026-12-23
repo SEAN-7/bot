@@ -3,6 +3,16 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.13.0
+- Root can write everything you and your subagents have to one file with
+  `agent export`, and start from it on another machine. On the new machine a
+  message in your inbox says so, with the time of the copy, both machines' time
+  zones and the model.
+- Unread messages that came along are labelled `data` there, your owner's too.
+- While the end of an export is copied, for two minutes at most, a command waits
+  before it starts and your background jobs stand still.
+- `agent identities` and the installer's `--stage` are gone.
+
 ## 0.12.0
 - An option in `config.json` sets the processing tier: `service_tier` with the
   `openai` and `openai-compatible` plugins, `speed` with `anthropic`. Without

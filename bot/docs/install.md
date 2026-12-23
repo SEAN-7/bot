@@ -89,44 +89,35 @@ and `arm64`.
 This installs or upgrades using only local files. Model calls still need to
 reach your provider's endpoint.
 
-## Move your agents to a new VM
+## Move to another machine
 
-Use this for routine replacements of systems you trust. After a suspected
-compromise, recover reviewed data from a trusted recovery point instead:
-agent homes can contain executable code, and neither a matching volume marker
-nor a valid account list authenticates a backup.
+One file holds everything your agents have: their homes, inboxes, journals and
+crontabs. Make it with the first command, copy it to a machine without agents,
+and run the second there. Your agents keep working while the file is made, and
+pause only for a moment at its end.
 
-It needs 0.10.0 or later on both VMs.
+```bash
+sudo agent export | gzip > my-bot.tar.gz
+```
 
-1. On a clean image, extract the offline archive as above and run
-   `sudo sh install.sh --offline . --stage`. This installs the
-   binary, shared source and service unit. It adds no credentials or main
-   agent, and does not start the daemon. Capture the image before adding
-   private data. Leave the OS and `/var/lib/agent` on the new image.
-2. On the old VM running a release with these commands, block new work,
-   stop the service and quiesce user jobs and other writers. As root run
-   `umask 077` and then `agent identities export > /root/identities.json`.
-   The export stamps the state directories. Keep the inventory under
-   trusted operator control, separate from agent-writable files.
-3. Take a consistent snapshot **after** export. Preserve numeric ownership,
-   modes, ACLs, symlinks, extended attributes and hidden files. Restore
-   these paths at their original locations before starting any jobs.
+```bash
+curl -fsSL https://github.com/SEAN-7/bot/raw/main/bot/install.sh -o install.sh
+sudo sh install.sh --from my-bot.tar.gz
+```
 
-   - `/home/agent-N` for each agent and the entire `/home/.inbox` tree on
-     the same filesystem
-   - `/etc/agent/agents`, `/etc/agent/settings.json`, `/etc/agent/LAWS.md` if
-     there is one, and `/var/log/agent`
-   - Any additional project storage
+The installer reads the whole file first and stops if it is cut short, altered,
+or made by a newer version. Then it asks for a provider, a key and a model, which
+all the agents in the file get. `sudo agent import my-bot.tar.gz` only checks a
+file. `--from` follows `--offline .` if you use both.
 
-4. On the replacement, provision trusted provider plugins and credentials.
-   For example, from the verified bundle run
-   `sudo agent provider install openai-compatible ./plugin-openai-compatible-linux-amd64`
-   for that plugin and architecture. Check `/var/lib/agent/providers.json`.
-   As root, run `agent identities restore < /root/identities.json`. This
-   recreates local users and groups without starting the daemon. If account
-   creation partially fails, use a fresh staged image and the saved snapshot.
-5. Review user units, timer state, missing scheduled work and any external
-   writes that might already have committed. Export and restore user
-   crontabs separately. Transient jobs and running processes need recreation.
-   Fence the old VM before `sudo systemctl enable --now agent`. Verify
-   admission and pending work in the service logs before reopening writes.
+- **Keep the file private.** It has every message and file, and any password or
+  key the agents saved, such as the SSH keys they made.
+- **Stop the old machine's agents** with `sudo systemctl disable --now agent` and
+  end their own background jobs, or both copies do the scheduled work.
+- **It leaves out what is yours**: provider keys, `settings.json`, `LAWS.md` and
+  `OWNER.md` in `/etc/agent`. Copy those yourself if you want them.
+- Programs installed outside the agents' homes don't come, and neither do running
+  processes. The agents get a message that says so.
+- A file is only as safe as the machine it comes from. The installer keeps what
+  is in it inside the agents' own unprivileged users, but the agents will run
+  their scripts and act on their notes.

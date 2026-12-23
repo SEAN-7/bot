@@ -46,7 +46,7 @@ If nothing happens, see [Troubleshooting](bot/docs/guide.md#troubleshooting).
 **Running your own agent**
 
 - [Install and upgrade](bot/docs/install.md): providers, upgrades, offline
-  installs and moving to a new VM.
+  installs and moving to another machine.
 - [Using your agent](bot/docs/guide.md): messages, standing instructions,
   more agents, watching, stopping and troubleshooting.
 - [Security](bot/docs/security.md): what is protected, and what isn't.
