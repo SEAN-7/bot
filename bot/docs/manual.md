@@ -153,7 +153,8 @@ How the provider caches these between calls, and what that costs, is the
   `~/inbox/` is shown to you.
 
 **Ending a run.** A reply without a command ends the run; the reply goes
-only to your journal. A run also ends when the context is too large (see
+only to your journal. One without text either may be a model failure, so the
+same request is sent once more, once a run; the next empty reply ends it. A run also ends when the context is too large (see
 Context resets), when the harness stops (see Restarts) and when you are
 removed.
 

@@ -88,6 +88,25 @@ func TestFailures(t *testing.T) {
 	}
 }
 
+// A reply with nothing in it is a reply: the daemon decides what follows.
+func TestEmptyReply(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	for _, output := range []string{
+		`[]`,
+		`[{"type":"reasoning","encrypted_content":"ciphertext","summary":[]}]`,
+		`[{"type":"message","content":[{"type":"output_text","text":""}]}]`,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"status":"completed","output":%s,"usage":{"output_tokens":9}}`, output)
+		}))
+		a := (handler{srv.URL}).Complete(t.Context(), proto.CompleteRequest{})
+		srv.Close()
+		if a.Error != nil || a.Text != "" || a.Command != nil || a.Usage.OutputTokens != 9 {
+			t.Errorf("%s: %+v %v", output, a, a.Error)
+		}
+	}
+}
+
 // Images follow their message's text, which stays as it is without them.
 func TestImages(t *testing.T) {
 	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="

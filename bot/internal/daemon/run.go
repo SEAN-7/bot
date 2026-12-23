@@ -147,6 +147,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		return "empty" // the files vanished after the wake-up; nothing to say
 	}
 	messages := []proto.Message{{Role: "user", Content: encodeRecords(records), Images: shown}}
+	retried := false
 	for n := 1; ; n++ {
 		resp, err := a.complete(ctx, j, cfg, system, messages)
 		if plugin.IsContextOverflow(err) {
@@ -171,14 +172,24 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		if resp.Command != nil && strings.TrimSpace(*resp.Command) != "" {
 			msg.Command, msg.Wait = resp.Command, resp.Wait
 		}
-		messages = append(messages, msg)
 		a.checkJournal(j.Record("assistant", map[string]any{"text": msg.Text, "command": msg.Command, "wait": msg.Wait, "call_id": callID, "usage": resp.Usage, "opaque": msg.Opaque}))
 		if n == 1 {
 			a.clearError() // a successful call settles the guard and provider errors
 		}
 		if msg.Command == nil {
+			// Empty may be a choice or a failure, which nothing tells apart:
+			// ask again once a run, with the same request.
+			if strings.TrimSpace(msg.Text) != "" {
+				return "done"
+			}
+			if !retried {
+				retried = true
+				continue
+			}
+			a.logf("run ended with an empty reply")
 			return "done"
 		}
+		messages = append(messages, msg)
 		wait := commandWait(msg.Wait, d.cfg.CommandWait, d.cfg.MaxCommandWait)
 		result, killed, runErr := a.command(ctx, *msg.Command, wait)
 		content := a.toolContent(result, runErr, wait, killed)

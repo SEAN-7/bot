@@ -62,6 +62,48 @@ func TestBasicRun(t *testing.T) {
 	}
 }
 
+// A reply with neither text nor a command is asked for again once a run, with
+// the same request, whatever came before it; a second one ends the run.
+func TestEmptyReply(t *testing.T) {
+	cmd, empty := step("echo ran >> ran", 100), reply("")
+	for name, tc := range map[string]struct {
+		steps          []string
+		requests, runs int  // model calls, commands run
+		silent         bool // the run ends on an empty reply
+	}{
+		"then an answer":               {[]string{empty, reply("hi")}, 2, 0, false},
+		"twice":                        {[]string{empty, empty, reply("unasked")}, 2, 0, true},
+		"blank text":                   {[]string{reply(" "), reply("hi")}, 2, 0, false},
+		"after a command, then answer": {[]string{cmd, empty, cmd, reply("hi")}, 4, 2, false},
+		"after a command, twice":       {[]string{cmd, empty, empty, cmd}, 3, 1, true},
+		"again later in the run":       {[]string{empty, cmd, empty, cmd}, 3, 1, true},
+		"deliberate silence":           {[]string{reply("Nothing to do."), cmd}, 1, 0, false},
+		"commands without text":        {[]string{cmd, cmd, reply("hi")}, 3, 2, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, tc.steps...)
+			h.start()
+			h.drop(h.mainHome, "go.md", "go")
+			if end := lastEnd(h.waitEnds(h.mainID, 1)); end != "done" {
+				t.Fatalf("end %s", end)
+			}
+			reqs := h.requests()
+			ran, _ := os.ReadFile(filepath.Join(h.mainHome, "ran"))
+			if len(reqs) != tc.requests || strings.Count(string(ran), "ran") != tc.runs {
+				t.Fatalf("%d requests, ran %q", len(reqs), ran)
+			}
+			for _, m := range reqs[len(reqs)-1].Messages {
+				if m.Role == "assistant" && m.Command == nil {
+					t.Fatalf("empty reply sent back to the model: %+v", m)
+				}
+			}
+			if got := strings.Contains(h.logs.String(), "empty reply"); got != tc.silent {
+				t.Fatalf("logged %v:\n%s", got, h.logs)
+			}
+		})
+	}
+}
+
 func TestOutputClipping(t *testing.T) {
 	h := newHarness(t, step("head -c 40000 /dev/zero | tr '\\0' a", 100), done())
 	h.start()
@@ -157,15 +199,16 @@ func TestMidRunInboxDelivery(t *testing.T) {
 	}
 }
 
+// A blank command is none, so without text the reply is empty.
 func TestWhitespaceCommandEndsRun(t *testing.T) {
-	h := newHarness(t, step("   ", 100), step("echo never", 100))
+	h := newHarness(t, step("   ", 100), step("   ", 100), step("echo never", 100))
 	h.start()
 	h.drop(h.mainHome, "go.md", "go")
 	if end := lastEnd(h.waitEnds(h.mainID, 1)); end != "done" {
 		t.Fatalf("end %s", end)
 	}
 	time.Sleep(100 * time.Millisecond)
-	if n := len(h.requests()); n != 1 {
+	if n := len(h.requests()); n != 2 {
 		t.Fatalf("requests %d", n)
 	}
 }

@@ -227,6 +227,10 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
 - **First-call guard.** A `context_overflow` on a run's first call writes
   `ERROR` instead of the reset note and waits for new input, so resets
   cannot loop.
+- **Empty replies.** One with neither text nor a command may be a failure or a
+  choice to stay silent, and nothing tells them apart. The same request is sent
+  once more, once a run, without the empty reply, so the agent is not prompted.
+  The next empty reply ends the run as `done`, with a line in the service log.
 - **Provider failures** are retried in the loop; after 3 consecutive
   failures the error goes to `ERROR` and the service log.
 - **Strings.** Every note, the system prompt and the `sh` tool are in

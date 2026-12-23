@@ -88,7 +88,7 @@ func requestsOf(h *harness) (mainSystem, childSystem []string, child []string) {
 }
 
 func TestOwnerSectionForChild(t *testing.T) {
-	h := newHarness(t)
+	h := newHarness(t, done(), done())
 	os.WriteFile(h.mainOwner(), []byte("Main rules."), 0o644)
 	h.start()
 	h.markParent()

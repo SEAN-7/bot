@@ -574,3 +574,11 @@ func TestImages(t *testing.T) {
 		t.Fatalf("messages %s", body.Messages)
 	}
 }
+
+// A reply that is all hidden reasoning is an empty reply, not an error.
+func TestEmptyReply(t *testing.T) {
+	r := parseResponse([]byte(`{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":null,"refusal":null,"reasoning":"Let's zoom."}}],"usage":{"completion_tokens":835}}`))
+	if r.Error != nil || r.Text != "" || r.Command != nil || r.Usage.OutputTokens != 835 {
+		t.Fatalf("%+v %v", r, r.Error)
+	}
+}

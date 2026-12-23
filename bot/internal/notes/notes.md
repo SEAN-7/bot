@@ -3,6 +3,11 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.11.0
+- A reply with neither text nor a command is asked for once more in a run, with
+  the same request. Another one ends the run, noted in the service log. Before,
+  the first ended the run, except with the `openai` plugin, which kept retrying.
+
 ## 0.10.2
 - The bot is licensed under Apache 2.0. `~/source/bot` holds `LICENSE` and `NOTICE`.
 
