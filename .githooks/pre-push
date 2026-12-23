@@ -1,0 +1,17 @@
+#!/bin/sh
+# Test what a push to main changes, since it goes live at once.
+set -eu
+zero=0000000000000000000000000000000000000000
+while read -r _ sha ref old; do
+	[ "$ref" = refs/heads/main ] || continue
+	if [ "$sha" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain)" ]; then
+		echo "push main from a clean checkout of the commit, so that the tests see what goes live" >&2
+		exit 1
+	fi
+	top=$(git rev-parse --show-toplevel)
+	if [ "$old" = $zero ] || ! git merge-base --is-ancestor "$old" "$sha" 2>/dev/null; then
+		sh "$top/test.sh" </dev/null
+	else
+		sh "$top/test.sh" "$old" </dev/null
+	fi
+done

@@ -425,6 +425,7 @@ refuses to publish if any checksum differs.
 
 Paths, user names and timings are configurable, so tests run in a temporary
 root against the replay plugin. Privilege tests need root
-(`AGENT_ROOT_TESTS=1`) and create real users under a test prefix; they run
-in CI, and on a machine with live agents they need their own temporary
-root.
+(`AGENT_ROOT_TESTS=1`) and create real users under a test prefix.
+`../test.sh` runs them in their own mount and process namespaces, with
+private copies of `/etc` and `/var`, so they do not touch the machine. There
+is no systemd in there, so lingering is not tested.

@@ -77,7 +77,7 @@ release. For the version you run, read them at its tag on GitHub.
 ## Development
 
 The harness is in `bot/` and the website in [`website/`](website/README.md),
-each a Go module using only the standard library. In either, `go test ./...`
-runs everything that does not need root; the privilege tests run as root in
-CI (`AGENT_ROOT_TESTS=1`). [AGENTS.md](AGENTS.md) has the workflow and
+each a Go module using only the standard library. `sh test.sh`
+runs every test, the privilege tests as root in a private copy of the
+machine's directories. [AGENTS.md](AGENTS.md) has the workflow and
 release steps.

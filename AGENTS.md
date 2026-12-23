@@ -11,15 +11,21 @@ when changing the site).
 
 ## Workflow
 
-- Go standard library only. Run `go vet ./...` and `go test ./...` before
-  committing; CI also runs the root privilege tests and the reproducible
-  release check (`scripts/release_test.sh`).
+- Go standard library only. Tests run here, not on GitHub: `sh test.sh` at the
+  repository root runs all of them, the root privilege tests and the
+  reproducible release check included. `sh test.sh origin/main` runs only those
+  that the commits since can affect.
 - Commit completed changes to `main` and push it directly; no pull requests.
-  Every push is public and deploys the hosted gateway and the website once CI
-  passes, so run the checks first and never commit secrets or business
-  figures. Follow CI to the end and fix a failure at once. Verify the working
-  tree is clean and local `main` matches its remote before reporting
-  completion.
+  A push to `main` runs the affected tests first and stops if one fails
+  (`.githooks/pre-push`; a new clone needs `git config core.hooksPath
+  .githooks`). It is public and goes live on the hosted gateway and website in
+  under a minute, with nothing else checking it, so never skip the hook and
+  never commit secrets or business figures. See that it deployed (`journalctl
+  -u bot-cloud-deploy`). Verify the working tree is clean and local `main`
+  matches its remote before reporting completion.
+- Old and new gateway run side by side during a deploy, and open pages keep
+  their old script. `../website/cloud/README.md` (Automatic deploys) says what
+  that asks of a change to the database, locks or requests.
 - `bot-cloud-deploy.timer` on the VM deploys the gateway and
   https://bot.seanstevens.work (`website/cloud/README.md`), and the `pages`
   workflow deploys GitHub Pages. Neither touches the harness or its agents,
@@ -37,7 +43,7 @@ when changing the site).
 - Plans in `docs/plans/` are history. Don't update them for later changes.
 - Releases: run `scripts/release.sh X.Y.Z` and push the updated `install.sh`
   to `main`, then tag that commit `vX.Y.Z` and push the tag.
-  The release workflow rebuilds and refuses to publish if any checksum differs.
+  The release workflow runs `test.sh`, rebuilds and refuses to publish if any checksum differs.
 - Deploy the harness to the VM (SSH host `bot`) by running the release's `install.sh`
   there; on an existing installation it upgrades in place and keeps the
   agents' files, journals and credentials. An installation older than 0.4.1
