@@ -136,7 +136,7 @@ func (d *daemon) revokeInbox(user, agentID string) {
 	}
 	cred, err := d.cfg.LookupUser(user)
 	if err == nil {
-		err = d.cfg.System.ShareInbox(parent, d.cfg.Inbox(parent), credUID(cred), false)
+		err = d.cfg.System.Share(parent, d.cfg.Inbox(parent), credUID(cred), "")
 	}
 	if err != nil {
 		d.cfg.Logger.Printf("%s: revoke inbox access of %s: %v", parent, user, err)

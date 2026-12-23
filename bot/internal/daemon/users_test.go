@@ -144,7 +144,7 @@ func TestGrantFailureHoldsAdmission(t *testing.T) {
 	h := newHarness(t)
 	h.start()
 	sys := h.cfg.System.(*fakeSystem)
-	grant := "grant agent-1 " + itoa(os.Getuid())
+	grant := "grant agent-1 " + itoa(os.Getuid()) + " wx"
 	sys.setFail(grant, errors.New("setfacl: command not found"))
 	ctrl := makeChild(t, h, "c", true)
 	time.Sleep(300 * time.Millisecond)

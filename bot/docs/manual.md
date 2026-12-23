@@ -351,9 +351,10 @@ installs plugins and transfers identities for root. See `agent help`.
 
 ## Known limits
 
-- A process keeps the groups it started with: after your owner gains or
-  loses a subagent, a process of yours started earlier sees the change only
-  after restarting.
+- A process keeps the groups it started with. A new subagent's home and inbox
+  are open to you at once, but its journals, its files closed to others and
+  its own subagents are not, to a process of yours started before it was
+  admitted.
 - A default ACL on `~` naming a subagent's user is inherited by harness
   directories created there later.
 - An existing harness directory is left as it is, so one you opened stays

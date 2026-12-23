@@ -148,12 +148,11 @@ func (s *fakeSystem) PrepareInbox(user, inbox string) error {
 	return os.Chmod(inbox, 0o770|fs.ModeSticky)
 }
 
-func (s *fakeSystem) ShareInbox(user, inbox string, uid int, grant bool) error {
-	verb := "revoke"
-	if grant {
-		verb = "grant"
+func (s *fakeSystem) Share(user, dir string, uid int, perms string) error {
+	if perms == "" {
+		return s.record("revoke " + user + " " + strconv.Itoa(uid))
 	}
-	return s.record(verb + " " + user + " " + strconv.Itoa(uid))
+	return s.record("grant " + user + " " + strconv.Itoa(uid) + " " + perms)
 }
 
 func (s *fakeSystem) SetMembers(group string, members []string) error {

@@ -2,12 +2,14 @@ package daemon
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // writeAs writes text to path as the given user, staged in dir and renamed
@@ -100,4 +102,31 @@ func TestPrivilegeOwnerLink(t *testing.T) {
 			t.Fatalf("message not in main's inbox: %v", err)
 		}
 	}
+}
+
+// TestPrivilegeNewChild: the command that creates a subagent can message it
+// and read its home, though its processes started before the subagent's group
+// existed. It cannot write the home, and the modes stay as they were.
+func TestPrivilegeNewChild(t *testing.T) {
+	h, _ := rootHarness(t,
+		matchStep("task-for-main", `mkdir -p agents/c && cp config.json agents/c/
+until [ -L agents/c/home ]; do sleep 0.1; done
+printf task-for-c > .m && mv .m agents/c/home/inbox/m.md; echo mv=$?
+ls agents/c/home/ agents/c/home/inbox/ >/dev/null; echo ls=$?
+touch agents/c/home/x; echo touch=$?`, 100),
+		reply("done"), reply("done"))
+	h.cfg.CommandWait = 10 * time.Second
+	h.start()
+	h.drop(h.mainHome, "go.md", "task-for-main")
+	h.waitEnds(h.mainID, 1)
+	out := h.toolOutput("mv=")
+	exitCodes(t, out, true, "mv", "ls")
+	exitCodes(t, out, false, "touch")
+	if from := inboxRecordFrom(h.waitEnds(childID("c"), 1), "task-for-c"); from != "owner" {
+		t.Fatalf("the subagent's message is from %q", from)
+	}
+	user := h.cfg.UserPrefix + "2"
+	uid, gid := lookupIDs(t, user)
+	statIs(t, h.cfg.Home(user), uid, gid, fs.ModeDir|fs.ModeSetgid|0o750)
+	statIs(t, h.cfg.Inbox(user), uid, gid, fs.ModeDir|fs.ModeSticky|0o770)
 }

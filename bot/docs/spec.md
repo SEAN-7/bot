@@ -252,8 +252,10 @@ the kernel's record of who wrote it is the label (see Labels).
   filesystem with the homes, so a file staged in a home is renamed in.
 - **Down.** The inbox's group is the agent's own, whose members are its
   ancestors (see Groups), so its parent writes straight into it; the
-  sticky bit keeps anyone from removing or renaming another's file. Root
-  writes into a top-level agent's inbox as root.
+  sticky bit keeps anyone from removing or renaming another's file. At
+  admission the parent's uid also gets the group's access to the home (`rx`)
+  and the inbox (`rwx`), by `setfacl` run as the child: the command that
+  created the child started before the group existed. Root writes into a top-level agent's inbox as root.
 - **Up.** At admission the daemon grants the child's uid `wx` on the
   parent's inbox by running `setfacl -m u:UID:wx` on it as the parent
   through `shell.Run` (never as root), and each run links `~/owner` in the

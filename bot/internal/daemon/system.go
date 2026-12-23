@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
@@ -37,10 +36,10 @@ type System interface {
 	// PrepareInbox creates the user's inbox directory if missing, 1770 and
 	// owned by the user, under the root-owned inboxes directory.
 	PrepareInbox(user, inbox string) error
-	// ShareInbox grants (or revokes) uid write and search access to the
-	// user's inbox, as user, who owns it: setfacl, run as the owner so that
-	// a planted link reaches nothing root could.
-	ShareInbox(user, inbox string, uid int, grant bool) error
+	// Share grants uid perms ("wx") on the user's home or inbox, or with ""
+	// revokes its grant, as user, who owns it: setfacl, run as the owner so
+	// that a planted link reaches nothing root could.
+	Share(user, dir string, uid int, perms string) error
 	// SetMembers makes members the whole membership of group.
 	SetMembers(group string, members []string) error
 	EnableLinger(user string) error
@@ -170,18 +169,17 @@ func (s *execSystem) prepareDir(user, path string, mode os.FileMode) error {
 	return os.Chmod(path, mode)
 }
 
-func (s *execSystem) ShareInbox(user, inbox string, uid int, grant bool) error {
+func (s *execSystem) Share(user, dir string, uid int, perms string) error {
 	cred, err := s.lookup(user)
 	if err != nil {
 		return err
 	}
-	command := fmt.Sprintf("setfacl -x u:%d %s", uid, shellQuote(inbox))
-	if grant {
-		command = fmt.Sprintf("setfacl -m u:%d:wx %s", uid, shellQuote(inbox))
+	command := fmt.Sprintf("setfacl -x u:%d %s", uid, shellQuote(dir))
+	if perms != "" {
+		command = fmt.Sprintf("setfacl -m u:%d:%s %s", uid, perms, shellQuote(dir))
 	}
-	home := filepath.Dir(filepath.Dir(inbox)) // not entered: the command runs from /
 	result, err := shell.Run(context.Background(), command, shell.Options{
-		Dir: "/", Env: shell.Env(home, user, credUID(cred)), User: cred, Timeout: 30 * time.Second,
+		Dir: "/", Env: shell.Env("/", user, credUID(cred)), User: cred, Timeout: 30 * time.Second,
 	})
 	if err != nil {
 		return err

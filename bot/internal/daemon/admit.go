@@ -90,8 +90,18 @@ func (d *daemon) admit(parent *agent, ctrl string) *agent {
 	// Its messages are files it writes into its owner's inbox: the owner,
 	// who owns the inbox, grants it write access. Root has no inbox.
 	if parent != d.root {
-		if err := d.cfg.System.ShareInbox(parent.user, parent.inbox, c.uid(), true); err != nil {
+		if err := d.cfg.System.Share(parent.user, parent.inbox, c.uid(), "wx"); err != nil {
 			return fail("share inbox", err)
+		}
+		// A process keeps the groups it started with, so the command that
+		// created the agent is not in its group. Its parent gets the
+		// group's access by uid as well: all of it, since the kernel stops
+		// at an entry for the uid.
+		if err := d.cfg.System.Share(user, c.home, parent.uid(), "rx"); err != nil {
+			return fail("share with parent", err)
+		}
+		if err := d.cfg.System.Share(user, c.inbox, parent.uid(), "rwx"); err != nil {
+			return fail("share with parent", err)
 		}
 	}
 	if err := c.adoptConfig(); err != nil {
