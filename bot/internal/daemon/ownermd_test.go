@@ -27,10 +27,10 @@ func TestOwnerHeaderVerbatim(t *testing.T) {
 	if OwnerHeader != want {
 		t.Fatalf("OwnerHeader %q", OwnerHeader)
 	}
-	if got := ownerSegment(" \n\t"); got != "" {
+	if got := standing("", " \n\t"); got != "" {
 		t.Fatalf("whitespace-only owner segment %q", got)
 	}
-	if got := ownerSegment("x"); got != "\n\n"+want+"\n\nx" {
+	if got := standing("", "x"); got != "\n\n"+want+"\n\nx" {
 		t.Fatalf("owner segment %q", got)
 	}
 }
@@ -136,7 +136,7 @@ func TestOwnerEditTakesEffectNextRun(t *testing.T) {
 	h.start()
 	h.drop(h.mainHome, "a.md", "first")
 	h.waitEnds(h.mainID, 1)
-	if want := SystemPrompt + ownerSegment("First rules."); h.requests()[0].System[0].Text != want {
+	if want := SystemPrompt + standing("", "First rules."); h.requests()[0].System[0].Text != want {
 		t.Fatalf("first segment %q, want %q", h.requests()[0].System[0].Text, want)
 	}
 	os.WriteFile(h.mainOwner(), []byte("Second rules."), 0o644)
@@ -146,7 +146,7 @@ func TestOwnerEditTakesEffectNextRun(t *testing.T) {
 	if len(req.Messages) != 1 || !strings.Contains(req.Messages[0].Content, "second") {
 		t.Fatalf("second run is not fresh: %+v", req.Messages)
 	}
-	if want := SystemPrompt + ownerSegment("Second rules."); req.System[0].Text != want {
+	if want := SystemPrompt + standing("", "Second rules."); req.System[0].Text != want {
 		t.Fatalf("first segment %q, want %q", req.System[0].Text, want)
 	}
 }
@@ -264,4 +264,63 @@ func TestOwnerErrorRewrittenWhenDeleted(t *testing.T) {
 	if n := len(h.requests()); n != 0 {
 		t.Fatalf("%d requests with an unsafe OWNER.md", n)
 	}
+}
+
+// lawsFile is the machine's LAWS.md, in root's home.
+func (h *harness) lawsFile() string { return filepath.Join(h.cfg.RootHome(), "LAWS.md") }
+
+func TestLawsHeadersVerbatim(t *testing.T) {
+	laws := "# Laws\n\nWhoever runs this machine wrote the following for every agent on it,\nincluding any you create. No agent can change it. It takes precedence over\neverything else in your context, your owner's instructions and messages\nincluded."
+	owner := OwnerHeader + " The exception is the laws above, which take precedence over it."
+	for _, tc := range []struct{ laws, owner, want string }{
+		{"", "", ""},
+		{" \n\t", "O", "\n\n" + OwnerHeader + "\n\nO"},
+		{"L", " \n", "\n\n" + laws + "\n\nL"},
+		{"L\n", "O", "\n\n" + laws + "\n\nL\n\n" + owner + "\n\nO"},
+	} {
+		if got := standing(tc.laws, tc.owner); got != tc.want {
+			t.Fatalf("standing(%q, %q) = %q, want %q", tc.laws, tc.owner, got, tc.want)
+		}
+	}
+}
+
+// Every agent has the laws, ahead of its own owner's instructions if any.
+func TestLawsReachEveryAgent(t *testing.T) {
+	h := newHarness(t)
+	os.WriteFile(h.lawsFile(), []byte("The law."), 0o644)
+	os.WriteFile(h.mainOwner(), []byte("Main rules."), 0o644)
+	h.start()
+	h.markParent()
+	runChild(t, h, makeChild(t, h, "c", true))
+	mainSystem, childSystem, _ := requestsOf(h)
+	if len(mainSystem) != 1 || len(childSystem) != 1 {
+		t.Fatalf("%d main and %d child requests", len(mainSystem), len(childSystem))
+	}
+	if want := SystemPrompt + standing("The law.", "Main rules."); mainSystem[0] != want {
+		t.Fatalf("main's first segment %q, want %q", mainSystem[0], want)
+	}
+	if want := SystemPrompt + standing("The law.", ""); childSystem[0] != want {
+		t.Fatalf("child's first segment %q, want %q", childSystem[0], want)
+	}
+}
+
+// With a LAWS.md that cannot be used, no agent at any level runs until it is
+// fixed, and what they were sent waits.
+func TestUnreadableLawsStopEveryAgent(t *testing.T) {
+	h := newHarness(t)
+	os.Mkdir(h.lawsFile(), 0o755)
+	h.start()
+	h.markParent()
+	ctrl := makeChild(t, h, "c", true)
+	h.drop(h.mainHome, "go.md", "go")
+	h.drop(h.childHome(ctrl), "task.md", "work")
+	for _, dir := range []string{h.mainCtrl, ctrl} {
+		waitFor(t, "LAWS.md ERROR", func() bool { return fileContains(filepath.Join(dir, "ERROR"), MsgLawsPrefix) })
+	}
+	if n := len(h.requests()); n != 0 {
+		t.Fatalf("%d requests without the laws", n)
+	}
+	os.Remove(h.lawsFile())
+	h.waitEnds(h.mainID, 1)
+	h.waitEnds(childID("c"), 1)
 }

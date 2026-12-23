@@ -59,10 +59,10 @@ checkout available to every agent.
   file reaches the model as text, or as an image when its type is one the
   model declares; anything else (a PDF) arrives as a note with its path.
   Image limits belong to the plugin, which knows its provider's.
-- **`OWNER.md` precedence is stated, not enforced.** The harness enforces
-  only the privilege model.
-- **The cached prefix changes rarely.** The system prompt, the owner
-  section's header and the `sh` tool definition are part of every agent's
+- **`LAWS.md` and `OWNER.md` precedence is stated, not enforced.** The harness
+  enforces only the privilege model.
+- **The cached prefix changes rarely.** The system prompt, the
+  headers of the laws and owner sections and the `sh` tool definition are part of every agent's
   cached prompt; changing them rebuilds every cache once.
 
 ## Filesystem layout
@@ -72,6 +72,7 @@ checkout available to every agent.
 | `/usr/local/bin/agent` | root, 0755 | The harness binary |
 | `/usr/local/bin/bot` | root, link | To `agent`, which by this name is the chat command |
 | `/etc/agent/` | root, 0711 | Root's place in the tree: `settings.json` (0600), `credentials/`, `plugins/`, `agents/` |
+| `/etc/agent/LAWS.md` | root, 0644 | Whoever runs the machine's laws for every agent; optional |
 | `/etc/agent/credentials/NAME.env` | root, 0600 | Plugin settings as `KEY=value` lines |
 | `/etc/agent/plugins/` | root:agent-provider, 0750 | Plugin executables (same owner and mode) |
 | `/etc/agent/agents/NAME/` | root, 0700 | Root's control directory for its child NAME |
@@ -278,11 +279,15 @@ the kernel's record of who wrote it is the label (see Labels).
   run interrupted and starting work. The note uses the run timestamp so
   a restart during marking can reuse the pending note.
 
-## OWNER.md
+## LAWS.md and OWNER.md
+
+Root edits `/etc/agent/LAWS.md`, which is read through root's helper and is the
+same for every agent. It comes before `OWNER.md`, whose header then says that
+the laws outrank it. Both follow the rules below.
 
 Root edits `/etc/agent/agents/NAME/OWNER.md`; an agent edits
 `~/agents/NAME/OWNER.md`. There is no command, and the installer never
-touches it. It is read through the parent's helper. Without content, the
+touches either file. `OWNER.md` is read through the parent's helper. Without content in either, the
 first segment is the system prompt alone, so the cached prefix is
 unchanged. What the agent sees is in the manual. The control directory is
 the parent's and the agent has no way into it, so nothing checks its

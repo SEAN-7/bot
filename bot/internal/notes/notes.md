@@ -3,6 +3,13 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.11.0
+- Whoever runs the machine can write `/etc/agent/LAWS.md`. Its content reaches
+  every agent, subagents included, right after the system prompt and before
+  `OWNER.md`, which it outranks. Without the file, the context is unchanged.
+- With a `LAWS.md` that cannot be read, no agent starts a run, and `ERROR` says
+  "LAWS.md: " and the reason.
+
 ## 0.10.2
 - The bot is licensed under Apache 2.0. `~/source/bot` holds `LICENSE` and `NOTICE`.
 

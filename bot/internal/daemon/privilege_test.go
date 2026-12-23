@@ -642,8 +642,13 @@ func TestPrivilegeReusedUserCannotReadOldJournals(t *testing.T) {
 // into the control directory the parent owns, leads its system prompt and
 // is read through the parent's helper, which the subagent cannot reach
 // (TestPrivilegeSubagentIsolation shows it cannot write the file).
+//
+// LAWS.md, root's, comes before it, and neither the subagent nor its parent
+// can change, replace or remove it.
 func TestPrivilegeChildOwnerMd(t *testing.T) {
 	h, name := rootHarness(t)
+	laws := h.lawsFile()
+	os.WriteFile(laws, []byte("The law."), 0o644)
 	h.start()
 	ctrl := rootChild(t, h, "c")
 	owner := filepath.Join(ctrl, "OWNER.md")
@@ -651,9 +656,20 @@ func TestPrivilegeChildOwnerMd(t *testing.T) {
 	mainUID, _ := lookupIDs(t, name)
 	os.Lchown(owner, mainUID, -1)
 	home := h.childHome(ctrl)
+	tamper := func(key string) string {
+		return fmt.Sprintf("echo x >> %[1]s; echo %[2]s1=$?; rm -f %[1]s; echo %[2]s2=$?; echo x > ~/l; mv -f ~/l %[1]s; echo %[2]s3=$?", laws, key)
+	}
+	h.setScript(matchStep("first", tamper("c"), 100), matchStep("second", tamper("m"), 100))
 	h.drop(home, "task.md", "first")
 	h.waitEnds(childID("c"), 1)
-	if got := h.requests()[0].System[0].Text; got != SystemPrompt+ownerSegment("Child rules.") {
+	if got := h.requests()[0].System[0].Text; got != SystemPrompt+standing("The law.", "Child rules.") {
 		t.Fatalf("child's first segment %q", got)
+	}
+	exitCodes(t, h.toolOutput("c3="), false, "c1", "c2", "c3")
+	h.drop(h.mainHome, "go.md", "second")
+	h.waitEnds(h.mainID, 1)
+	exitCodes(t, h.toolOutput("m3="), false, "m1", "m2", "m3")
+	if got := fileText(t, laws); got != "The law." {
+		t.Fatalf("LAWS.md is now %q", got)
 	}
 }

@@ -11,6 +11,7 @@ to work with that one.
 | `/etc/agent/agents/main/home/` | The agent's home: its files and its replies to you |
 | `/etc/agent/agents/main/home/inbox/` | Messages it has not read yet |
 | `/etc/agent/agents/main/OWNER.md` | Your standing instructions |
+| `/etc/agent/LAWS.md` | Your laws for every agent, if you write any |
 | `/etc/agent/agents/main/ERROR` | Why it is not running, if it is not |
 | `/var/log/agent/main/` | Its journal: everything it has done |
 | `/etc/agent/settings.json` | `max_agents`, the limit on agents |
@@ -74,6 +75,21 @@ sudo $EDITOR /etc/agent/agents/main/OWNER.md
   spend, privileges) is enforced by the [privilege model](security.md) and
   your provider's limits.
 - Subagents don't see it; each has its own, written by its parent.
+
+### Laws for every agent
+
+`/etc/agent/LAWS.md` is for the few things that hold for every agent on the
+machine, subagents at any depth included. It comes before `OWNER.md` and
+outranks it, so an agent's instructions to a subagent never come above it. There
+is none until you write one:
+
+```bash
+sudo $EDITOR /etc/agent/LAWS.md
+```
+
+It works like `OWNER.md`: read at the start of every run, a regular file, and
+the model's job to follow. If it is there but cannot be read, no agent runs.
+Any agent can read it, so keep secrets out.
 
 ## More agents
 
@@ -159,6 +175,6 @@ message arrives.
 | `Provider failing since ...` | The provider is refusing or failing calls: often a wrong key or a reached spend limit. The agent keeps retrying, up to 10 minutes apart. To replace the key, see [Change a key or setting](install.md#change-a-key-or-setting). |
 | `Provider rejected the request: ...` | Usually a bad option in the agent's `config.json`. |
 | `config.json: ...` | The provider or model is not in `/var/lib/agent/providers.json`, or the file is missing or invalid. |
-| `OWNER.md: ...` | It is not a regular file, or cannot be read. |
+| `OWNER.md: ...` or `LAWS.md: ...` | It is not a regular file, or cannot be read. |
 | `Agent limit reached ...` | Remove an agent, or raise `max_agents` and restart the service. |
 | `Context is over the model's limit ...` | The agent's `README.md` or the waiting messages are too large for the model. |

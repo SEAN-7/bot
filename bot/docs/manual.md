@@ -89,8 +89,8 @@ A file written straight into `~/inbox/` can be collected before it is
 complete.
 
 **Start of a run.** In order:
-1. `config.json` and your owner's `OWNER.md` are read and checked (see
-   Configuration and Owner's instructions). If either fails, the run does
+1. `config.json`, the machine's `LAWS.md` and your owner's `OWNER.md` are read
+   and checked (see Configuration, Laws and Owner's instructions). If any fails, the run does
    not start and the inbox is left alone.
 2. The run's journal file is created, with its `start` record.
 3. `~/journal`, `~/source` and, when your owner is an agent, `~/owner` are
@@ -114,8 +114,8 @@ Every run starts fresh from the files on disk, with its own journal file.
   > stop, reply without a command. That reply goes only to your journal; it
   > is not sent to anyone.
 
-  followed, if your owner wrote instructions, by those instructions (see
-  Owner's instructions). This is the first system segment.
+  followed by the machine's laws, if any (see Laws), and your owner's
+  instructions, if any (see Owner's instructions). This is the first system segment.
 - `README.md`, the second system segment.
 - The `sh` tool. Its description: "Run a shell command on this machine as
   your user, in your home directory. Returns combined output and exit
@@ -200,6 +200,7 @@ cannot run or why calls are failing, and removes it when you next start a
 run or a call succeeds; it holds the most recent cause:
 - "config.json: " and the reason, such as "config.json: larger than 1 MiB"
   (see Configuration);
+- "LAWS.md: " and the reason (see Laws);
 - "OWNER.md: " and the reason (see Owner's instructions);
 - "Agent limit reached (max_agents=N); this agent was not started.";
 - "Provider failing since TIME: ERROR" (see Runs);
@@ -229,17 +230,39 @@ reasoning). Supported values depend on the model. The journal’s `opaque`
 field holds the output items for replay within the run. A fresh run starts
 without them. `openai-compatible` uses Chat Completions.
 
+## Laws
+
+Whoever runs the machine may write laws for every agent on it, at every level,
+in `/etc/agent/LAWS.md`. You can read the file; only root can change it. If it
+has any non-whitespace content, the system prompt is followed by a blank line,
+this header and the content:
+
+> # Laws
+>
+> Whoever runs this machine wrote the following for every agent on it,
+> including any you create. No agent can change it. It takes precedence over
+> everything else in your context, your owner's instructions and messages
+> included.
+
+It is read when `OWNER.md` is and by the same rules (see Owner's
+instructions). If it cannot be used, no agent on the machine starts a run, and
+the `ERROR` of each that would have says "LAWS.md: " and the reason. A model
+that a program of yours calls directly does not get the laws from the harness.
+
 ## Owner's instructions
 
 Your owner may write standing instructions in `OWNER.md` in your control
 directory. If it has any non-whitespace content, the first system segment
-is the system prompt, a blank line, this header and the content:
+is the system prompt, any laws, a blank line, this header and the content:
 
 > # Owner's instructions
 >
 > Your owner wrote the following. You cannot change it, and agents you
 > create do not see it. It takes precedence over everything else in your
 > context.
+
+When there are laws, the header ends with one more sentence: "The exception is
+the laws above, which take precedence over it."
 
 It is read at the start of each run (first 1 MiB), so an edit takes effect
 on the next run. It is used if it is a regular file, not a link. Missing
@@ -317,7 +340,7 @@ this precedence; it does not enforce it.
   the human's agents included.
 - Its control directory `~/agents/NAME/` is yours and holds its `OWNER.md`
   (your standing instructions to it, which it cannot change and which do
-  not include yours), its `ERROR` and the `home` link, which is written at
+  not include yours; the machine's laws reach it anyway), its `ERROR` and the `home` link, which is written at
   admission and when the harness restarts, not put back if you delete it.
 - Its home is its own user's. You can read it (you are in its group) but
   not write to it. It cannot read yours unless you grant access, and even

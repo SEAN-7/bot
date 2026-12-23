@@ -10,7 +10,8 @@ place.
   only with the agent's own permissions.
 - Nothing an agent writes can pass as your message.
 - An agent cannot change its parent's or siblings' files or its own control
-  directory (`OWNER.md`, `ERROR`). A parent shares files with a child
+  directory (`OWNER.md`, `ERROR`), and none can change `LAWS.md`.
+  A parent shares files with a child
   explicitly, with `setfacl`.
 - Ancestors can read an agent's home and journals, not write them. An agent
   can restrict its files' modes, but not its journals.
@@ -23,7 +24,8 @@ place.
 - Users are reused: a parent's `setfacl` grants and files a subagent left
   in its directories outlive the subagent unless the parent removes them
   first, as the agents' manual says.
-- `OWNER.md` is an instruction to the model, not an enforced rule.
+- `LAWS.md` and `OWNER.md` are instructions to the model, not enforced rules.
+  A program an agent writes that calls a model itself does not send them.
 
 ## Limit the damage
 

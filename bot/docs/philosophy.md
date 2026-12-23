@@ -26,8 +26,9 @@ The harness provides a few guarantees; the agent provides all policy.
   the main agent, its parent for a subagent. Messages between them are
   labelled with their sender; nothing an agent writes can carry another's
   label.
-- An agent's standing instructions in its `OWNER.md` reach it first on every
-  run, and it cannot change them.
+- The laws in a machine's `LAWS.md`, if whoever runs it wrote any, reach every
+  agent on it first on every run, ahead of the standing instructions in the
+  agent's own `OWNER.md`. No agent can change its laws or its instructions.
 - A subagent cannot change its parent's or siblings' files; its ancestors
   can always read its journals.
 - No agent has sudo, and none can read provider credentials or alter

@@ -114,7 +114,8 @@ It needs 0.10.0 or later on both VMs.
 
    - `/home/agent-N` for each agent and the entire `/home/.inbox` tree on
      the same filesystem
-   - `/etc/agent/agents`, `/etc/agent/settings.json` and `/var/log/agent`
+   - `/etc/agent/agents`, `/etc/agent/settings.json`, `/etc/agent/LAWS.md` if
+     there is one, and `/var/log/agent`
    - Any additional project storage
 
 4. On the replacement, provision trusted provider plugins and credentials.

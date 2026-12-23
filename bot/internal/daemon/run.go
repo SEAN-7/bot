@@ -76,10 +76,15 @@ func (a *agent) run(ctx context.Context) {
 	if !ok {
 		return
 	}
+	// Running without the laws or the owner's instructions would be worse
+	// than not running.
+	laws, err := a.readLaws()
+	if err != nil {
+		a.reportError(MsgLawsPrefix + err.Error())
+		return
+	}
 	owner, err := a.readOwner()
 	if err != nil {
-		// Running without the owner's instructions would be worse than
-		// not running.
 		a.reportError(MsgOwnerPrefix + err.Error())
 		return
 	}
@@ -93,7 +98,7 @@ func (a *agent) run(ctx context.Context) {
 	}
 	j, err := journal.Create(jdir, time.Now(), a.gid())
 	a.checkJournal(err)
-	if reason := a.steps(ctx, j, cfg, model.ImageTypes, owner); reason != "" {
+	if reason := a.steps(ctx, j, cfg, model.ImageTypes, standing(laws, owner)); reason != "" {
 		a.checkJournal(j.End(reason))
 	} else {
 		a.checkJournal(j.Close()) // daemon shutdown: left unclean so recovery resumes the agent
@@ -118,7 +123,7 @@ func (a *agent) readSegment(name string) string {
 	return strings.ToValidUTF8(string(data), "�")
 }
 
-func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config, imageTypes []string, owner string) string {
+func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config, imageTypes []string, instructions string) string {
 	d := a.d
 	a.checkJournal(j.Record("start", map[string]any{"agent": a.id, "config": cfg, "version": d.cfg.Version}))
 	if err := a.fs.Symlink(d.cfg.JournalDir(a.id), filepath.Join(a.home, "journal")); err != nil {
@@ -136,7 +141,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 			a.logf("owner link: %v", err)
 		}
 	}
-	system := []proto.Segment{{Text: SystemPrompt + ownerSegment(owner)}, {Text: a.readSegment("README.md")}}
+	system := []proto.Segment{{Text: SystemPrompt + instructions}, {Text: a.readSegment("README.md")}}
 	records, shown, err := a.collectInbox(j, imageTypes)
 	if err != nil {
 		a.logf("inbox: %v", err)
