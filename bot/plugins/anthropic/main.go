@@ -96,6 +96,7 @@ import (
 	"github.com/SEAN-7/bot/internal/proto"
 	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/tiers"
+	"github.com/SEAN-7/bot/plugins/internal/web"
 )
 
 const (
@@ -378,7 +379,7 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 	}
 	client := h.client
 	if client == nil {
-		client = http.DefaultClient
+		client = web.Client
 	}
 	httpResp, err := client.Do(httpReq)
 	if err != nil {

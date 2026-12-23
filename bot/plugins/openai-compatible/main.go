@@ -87,6 +87,7 @@ import (
 	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
 	"github.com/SEAN-7/bot/plugins/internal/tiers"
+	"github.com/SEAN-7/bot/plugins/internal/web"
 )
 
 const defaultBaseURL = "https://api.openai.com/v1"
@@ -97,7 +98,7 @@ type handler struct {
 }
 
 func main() {
-	proto.Serve(handler{getenv: os.Getenv, client: http.DefaultClient})
+	proto.Serve(handler{getenv: os.Getenv, client: web.Client})
 }
 
 func intp(n int) *int { return &n }

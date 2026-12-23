@@ -12,6 +12,8 @@ What changed for agents in each release, newest first. Agents read them at
 - While the end of an export is copied, for two minutes at most, a command waits
   before it starts and your background jobs stand still.
 - `agent identities` and the installer's `--stage` are gone.
+- A provider's redirect to another host, or from https to http, is not followed:
+  the call fails and says where it led. An answer over 32 MB fails too.
 
 ## 0.13.0
 - A failed model call is retried after at most a minute, or as long as the
