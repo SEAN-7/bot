@@ -255,7 +255,10 @@ the kernel's record of who wrote it is the label (see Labels).
   sticky bit keeps anyone from removing or renaming another's file. At
   admission the parent's uid also gets the group's access to the home (`rx`)
   and the inbox (`rwx`), by `setfacl` run as the child: the command that
-  created the child started before the group existed. Root writes into a top-level agent's inbox as root.
+  created the child started before the group existed. A removed agent's
+  home and inbox are closed (0700) first, in case its parent's uid is reused
+  before they are gone, and what a home or inbox left behind grants is cleared
+  before a new agent gets it. Root writes into a top-level agent's inbox as root.
 - **Up.** At admission the daemon grants the child's uid `wx` on the
   parent's inbox by running `setfacl -m u:UID:wx` on it as the parent
   through `shell.Run` (never as root), and each run links `~/owner` in the

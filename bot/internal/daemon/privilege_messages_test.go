@@ -130,3 +130,31 @@ touch agents/c/home/x; echo touch=$?`, 100),
 	statIs(t, h.cfg.Home(user), uid, gid, fs.ModeDir|fs.ModeSetgid|0o750)
 	statIs(t, h.cfg.Inbox(user), uid, gid, fs.ModeDir|fs.ModeSticky|0o770)
 }
+
+// TestPrivilegeLeftoverAccess: access a previous user of the name granted on
+// a home or inbox left behind does not reach the new agent's.
+func TestPrivilegeLeftoverAccess(t *testing.T) {
+	h, _ := rootHarness(t)
+	h.start()
+	user := h.cfg.UserPrefix + "2"
+	stranger, _ := lookupIDs(t, "agent-test")
+	dirs := []string{h.cfg.Home(user), h.cfg.Inbox(user)}
+	for _, dir := range dirs {
+		if err := os.Mkdir(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("setfacl", "-m", fmt.Sprintf("u:%d:rwx,d:u:%d:rwx,g::rwx", stranger, stranger), dir).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	h.childHome(rootChild(t, h, "c"))
+	uid, gid := lookupIDs(t, user)
+	statIs(t, dirs[0], uid, gid, fs.ModeDir|fs.ModeSetgid|0o750)
+	statIs(t, dirs[1], uid, gid, fs.ModeDir|fs.ModeSticky|0o770)
+	for i, group := range []string{"r-x", "rwx"} {
+		out, err := exec.Command("getfacl", "-pn", dirs[i]).CombinedOutput()
+		if err != nil || strings.Contains(string(out), fmt.Sprint(stranger)) || strings.Contains(string(out), "default:") || !strings.Contains(string(out), "group::"+group) {
+			t.Errorf("%v %s", err, out)
+		}
+	}
+}
