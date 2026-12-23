@@ -14,6 +14,10 @@ if [ $# -gt 0 ]; then changed=$(git diff --name-only --no-renames "$1" HEAD); fi
 touches() { [ "$changed" = all ] || echo "$changed" | grep -Eq "$1"; }
 
 for f in .githooks/pre-push bot/scripts/*.sh; do sh -n "$f"; done
+if git grep -nE '^(<<<<<<<|>>>>>>>) '; then
+	echo 'unresolved merge conflict' >&2
+	exit 1
+fi
 
 # Run a check in the background, keeping its output for a failure.
 jobs=
