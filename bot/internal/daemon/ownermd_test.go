@@ -286,7 +286,7 @@ func TestLawsHeadersVerbatim(t *testing.T) {
 
 // Every agent has the laws, ahead of its own owner's instructions if any.
 func TestLawsReachEveryAgent(t *testing.T) {
-	h := newHarness(t)
+	h := newHarness(t, done(), done())
 	os.WriteFile(h.lawsFile(), []byte("The law."), 0o644)
 	os.WriteFile(h.mainOwner(), []byte("Main rules."), 0o644)
 	h.start()
