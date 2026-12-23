@@ -2,4 +2,3 @@ dist/
 .claude/worktrees/
 .superpowers/
 .DS_Store
-_site/

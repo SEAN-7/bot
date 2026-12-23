@@ -4,33 +4,25 @@ Read [the spec](bot/docs/spec.md) and [the philosophy](bot/docs/philosophy.md) b
 making design or implementation changes. Keep the harness small: if the agent
 could build something as a script, it does not belong in the harness.
 
-The harness lives in `bot/`, the Go module root; the website lives in
-`website/`, a separate Go module that builds the site from the docs. Paths
-below are relative to `bot/`, and Go commands run there (and in `website/`
-when changing the site).
+The harness lives in `bot/`, the Go module root. Paths below are relative to
+`bot/`, and Go commands run there. The website and the hosted service live in a
+private repository, `SEAN-7/bot-cloud`. Keep its code, and facts about how it
+runs, out of this public one.
 
 ## Workflow
 
-- Go standard library only in the harness; the website also uses SQLite and a
-  markdown renderer. Tests run here, not on GitHub: `sh test.sh` at the
+- Go standard library only. Tests run here, not on GitHub: `sh test.sh` at the
   repository root runs all of them, the root privilege tests and the
   reproducible release check included. `sh test.sh origin/main` runs only those
   that the commits since can affect.
 - Commit completed changes to `main` and push it directly; no pull requests.
   A push to `main` runs the affected tests first and stops if one fails
   (`.githooks/pre-push`; a new clone needs `git config core.hooksPath
-  .githooks`). It is public and goes live on the hosted gateway and website in
-  under a minute, with nothing else checking it, so never skip the hook and
-  never commit secrets or business figures. See that it deployed (`journalctl
-  -u bot-cloud-deploy`). Verify the working tree is clean and local `main`
-  matches its remote before reporting completion.
-- Old and new gateway run side by side during a deploy, and open pages keep
-  their old script. `../website/cloud/README.md` (Automatic deploys) says what
-  that asks of a change to the database, locks or requests.
-- `bot-cloud-deploy.timer` on the VM deploys the gateway and
-  https://bot.seanstevens.work (`website/cloud/README.md`), and the `pages`
-  workflow deploys GitHub Pages. Neither touches the harness or its agents,
-  which change only with a release.
+  .githooks`). It is public, and https://bot.seanstevens.work shows changed
+  docs and release notes in under a minute, with nothing else checking them, so
+  never skip the hook and never commit secrets or business figures. Verify the
+  working tree is clean and local `main` matches its remote before reporting
+  completion. The harness and its agents change only with a release.
 - Report lines added, removed and remaining for each change. Include
   production Go lines separately to track harness size.
 - Record agent-facing changes in `internal/notes/notes.md` under the release's
@@ -42,7 +34,8 @@ when changing the site).
   the implementation details. Agents can read them all in the shared release
   checkout. Keep the README's "Talk to it" heading: installers link to it.
 - Plans in `docs/plans/` are history. Don't update them for later changes.
-- Releases: run `scripts/release.sh X.Y.Z` and push the updated `install.sh`
+- Releases: pin the hosted worker first if it changed (`cloud/README.md` in
+  `bot-cloud`). Then run `scripts/release.sh X.Y.Z` and push the updated `install.sh`
   to `main`, then tag that commit `vX.Y.Z` and push the tag.
   The release workflow runs `test.sh`, rebuilds and refuses to publish if any checksum differs.
 - Deploy the harness to the VM (SSH host `bot`) by running the release's `install.sh`

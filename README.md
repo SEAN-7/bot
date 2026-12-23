@@ -67,8 +67,7 @@ release. For the version you run, read them at its tag on GitHub.
 
 ## Development
 
-The harness is in `bot/` and the website in [`website/`](website/README.md),
-each a Go module. The harness uses only the standard library. `sh test.sh`
+The harness is in `bot/`, a Go module that uses only the standard library. `sh test.sh`
 runs every test, the privilege tests as root in a private copy of the
 machine's directories. [AGENTS.md](AGENTS.md) has the workflow and
 release steps.
