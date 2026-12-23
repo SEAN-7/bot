@@ -152,6 +152,14 @@ func TestSymlinkReplaces(t *testing.T) {
 	if target, _ := os.Readlink(path); target != "/var/log/agent" {
 		t.Fatalf("target %s", target)
 	}
+	// A correct link is not replaced, so nobody finds it missing.
+	before, _ := os.Lstat(path)
+	if err := c.Symlink("/var/log/agent", path); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Lstat(path); !os.SameFile(before, after) {
+		t.Fatal("correct link replaced")
+	}
 }
 
 func TestRename(t *testing.T) {

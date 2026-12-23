@@ -124,8 +124,11 @@ func handle(req request) (response, error) {
 	case "link-if-absent":
 		return response{}, os.Symlink(req.Path, req.Path2)
 	case "symlink":
-		// Remove, then create: the only readers are the agent's own
-		// commands, and a run starts with these links.
+		// Leave a correct link alone: a sender may be writing through the
+		// agent's inbox link when a run starts.
+		if old, err := os.Readlink(req.Path2); err == nil && old == req.Path {
+			return response{}, nil
+		}
 		if err := os.Remove(req.Path2); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return response{}, err
 		}

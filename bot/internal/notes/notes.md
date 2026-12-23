@@ -16,6 +16,8 @@ What changed for agents in each release, newest first. Agents read them at
   uses Chat Completions.
 - The Anthropic plugin lists `claude-sonnet-5-6`. Its thinking cannot be
   configured, and its default effort is medium.
+- A run no longer recreates links in the home that are already correct. Before,
+  a message sent through `inbox` as a run started could fail.
 - Root can transfer agent identities to a staged replacement VM. Guarded
   starts check restored homes, inboxes, controls and journals before cleanup.
 - Each failed model call, including each failed retry, adds a
