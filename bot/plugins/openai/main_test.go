@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -84,5 +85,23 @@ func TestFailures(t *testing.T) {
 		if a.Command != nil || a.Error == nil || a.Error.Kind != tc.kind || strings.Contains(a.Error.Message, "test-key") {
 			t.Errorf("%+v: %+v", tc, a.Error)
 		}
+	}
+}
+
+// Images follow their message's text, which stays as it is without them.
+func TestImages(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	data, err := base64.StdEncoding.DecodeString(png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := requestBody(proto.CompleteRequest{Messages: []proto.Message{{Role: "user", Content: "look", Images: []proto.Image{{File: "inbox/a.png", MediaType: "image/png", Data: data}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct{ Input json.RawMessage }
+	json.Unmarshal(raw, &body)
+	if want := `[{"content":"look","role":"user"},{"content":[{"text":"inbox/a.png:","type":"input_text"},{"detail":"high","image_url":"data:image/png;base64,` + png + `","type":"input_image"}],"role":"user"}]`; string(body.Input) != want {
+		t.Fatalf("input %s", body.Input)
 	}
 }

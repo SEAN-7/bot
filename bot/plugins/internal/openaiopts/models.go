@@ -1,4 +1,5 @@
-// Package openaiopts parses the model list shared by the two OpenAI plugins.
+// Package openaiopts holds what the two OpenAI plugins share: the model list
+// and image input.
 package openaiopts
 
 import (
@@ -9,6 +10,8 @@ import (
 	"github.com/SEAN-7/bot/internal/proto"
 )
 
+// Models parses id[=context_tokens][+images], separated by commas. Servers do
+// not report what a model accepts, so image input is only what the list says.
 func Models(s string, options map[string]proto.Option) ([]proto.Model, error) {
 	models := []proto.Model{}
 	if strings.TrimSpace(s) == "" {
@@ -20,7 +23,8 @@ func Models(s string, options map[string]proto.Option) ([]proto.Model, error) {
 		if pair == "" {
 			continue
 		}
-		id, size, sized := strings.Cut(pair, "=")
+		entry, seesImages := strings.CutSuffix(pair, "+images")
+		id, size, sized := strings.Cut(entry, "=")
 		id, size = strings.TrimSpace(id), strings.TrimSpace(size)
 		if id == "" {
 			return nil, fmt.Errorf("OPENAI_MODELS: %q has no model id", pair)
@@ -36,7 +40,11 @@ func Models(s string, options map[string]proto.Option) ([]proto.Model, error) {
 			return nil, fmt.Errorf("OPENAI_MODELS: model %q listed twice", id)
 		}
 		seen[id] = true
-		models = append(models, proto.Model{ID: id, ContextTokens: n, Options: options})
+		m := proto.Model{ID: id, ContextTokens: n, Options: options}
+		if seesImages {
+			m.ImageTypes = imageTypes
+		}
+		models = append(models, m)
 	}
 	return models, nil
 }

@@ -97,7 +97,7 @@ func intp(n int) *int { return &n }
 var settings = []proto.Setting{
 	{Name: "OPENAI_BASE_URL", Description: "Base URL of the OpenAI-compatible API, up to and including /v1 (default " + defaultBaseURL + "). Requests go to <base>/chat/completions."},
 	{Name: "OPENAI_API_KEY", Description: "API key, sent as a Bearer token. Leave empty for servers that need none.", Secret: true},
-	{Name: "OPENAI_MODELS", Description: "Comma-separated model ids, each optionally with its context size in tokens, for example gpt-5=400000,llama3. Compatible endpoints do not report context sizes; a size given here is shown to agents choosing a model."},
+	{Name: "OPENAI_MODELS", Description: "Comma-separated model ids, each optionally with its context size in tokens, for example gpt-5=400000,llama3. Compatible endpoints do not report context sizes; a size given here is shown to agents choosing a model. +images at the end of an entry sends that model JPEG and PNG images, for example gpt-5=400000+images."},
 }
 
 func modelOptions() map[string]proto.Option {
@@ -235,7 +235,7 @@ func buildRequest(req proto.CompleteRequest) ([]byte, error) {
 	for i, m := range req.Messages {
 		switch m.Role {
 		case "user":
-			messages = append(messages, map[string]any{"role": "user", "content": m.Content})
+			messages = append(messages, map[string]any{"role": "user", "content": userContent(m)})
 		case "tool":
 			messages = append(messages, map[string]any{"role": "tool", "tool_call_id": m.CallID, "content": m.Content})
 		case "assistant":
@@ -286,6 +286,21 @@ func buildRequest(req proto.CompleteRequest) ([]byte, error) {
 		body["reasoning_effort"] = s
 	}
 	return json.Marshal(body)
+}
+
+// userContent is plain text unless there are images, because some servers
+// take only a string.
+func userContent(m proto.Message) any {
+	if len(m.Images) == 0 {
+		return m.Content
+	}
+	parts := []any{map[string]any{"type": "text", "text": m.Content}}
+	openaiopts.Images(m.Images,
+		func(s string) { parts = append(parts, map[string]any{"type": "text", "text": s}) },
+		func(url string) {
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url, "detail": openaiopts.Detail}})
+		})
+	return parts
 }
 
 // assistantMessage rebuilds an assistant turn. A stored provider message

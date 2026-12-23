@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -538,5 +539,23 @@ func TestMissingHistory(t *testing.T) {
 		if resp.Error == nil || resp.Error.Kind != proto.ErrInvalidRequest || len(f.paths) != 0 {
 			t.Fatalf("history %q: %+v", raw, resp)
 		}
+	}
+}
+
+// Images follow their message's text; without them content stays a string.
+func TestImages(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	data, err := base64.StdEncoding.DecodeString(png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := buildRequest(proto.CompleteRequest{Messages: []proto.Message{{Role: "user", Content: "hi"}, {Role: "user", Content: "look", Images: []proto.Image{{File: "inbox/a.png", MediaType: "image/png", Data: data}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body struct{ Messages json.RawMessage }
+	json.Unmarshal(raw, &body)
+	if want := `[{"content":"hi","role":"user"},{"content":[{"text":"look","type":"text"},{"text":"inbox/a.png:","type":"text"},{"image_url":{"detail":"high","url":"data:image/png;base64,` + png + `"},"type":"image_url"}],"role":"user"}]`; string(body.Messages) != want {
+		t.Fatalf("messages %s", body.Messages)
 	}
 }

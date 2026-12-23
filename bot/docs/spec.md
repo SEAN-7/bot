@@ -330,10 +330,14 @@ itself trusts the local file supplied by root.
   replays all output items in order through `opaque`, including encrypted
   reasoning, and pairs each shell result with the provider’s function
   call ID. Cached tokens are subtracted from input and counted separately.
+  An `OPENAI_MODELS` entry ending in `+images` declares JPEG and PNG; each
+  image follows its message's text, behind a label naming its file, with
+  `detail: high`, which fits a photo in about 3,000 tokens on current models.
+  One that cannot be decoded is replaced by a text block saying so.
 - **openai-compatible**: Chat Completions with function calling.
   `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODELS` (model ids, each
-  optionally `id=context_tokens`). The system segments are joined by blank
-  lines into one system message; it sends no cache markers, reports the
+  optionally `id=context_tokens`, and `+images` as above). The system segments
+  are joined by blank lines into one system message; it sends no cache markers, reports the
   server's `cached_tokens` as `cache_read_tokens`, and `cache_write_tokens`
   is always 0. Its `caching` text says so and describes OpenAI's automatic
   prefix caching.

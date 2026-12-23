@@ -28,7 +28,7 @@ func (handler) Describe() proto.DescribeResponse {
 	})
 	d := proto.DescribeResponse{Models: models, Settings: []proto.Setting{
 		{Name: "OPENAI_API_KEY", Description: "OpenAI API key", Secret: true},
-		{Name: "OPENAI_MODELS", Description: "Comma-separated Responses model IDs with function calling, optionally id=context_tokens"},
+		{Name: "OPENAI_MODELS", Description: "Comma-separated Responses model IDs with function calling, optionally id=context_tokens. +images at the end of an entry sends that model JPEG and PNG images, for example gpt-6.2-sol=922000+images"},
 	}, Caching: "OpenAI caches matching prompt prefixes automatically without markers. Minimum length, lifetime and discounts depend on the model. Cached input is counted separately in cache_read_tokens. cache_write_tokens is always zero."}
 	if err != nil {
 		d.Error = &proto.Error{Message: err.Error()}
@@ -57,6 +57,16 @@ func requestBody(r proto.CompleteRequest) ([]byte, error) {
 		switch m.Role {
 		case "user":
 			input = append(input, object{"role": "user", "content": m.Content})
+			if len(m.Images) == 0 {
+				break
+			}
+			var parts []object
+			openaiopts.Images(m.Images,
+				func(s string) { parts = append(parts, object{"type": "input_text", "text": s}) },
+				func(url string) {
+					parts = append(parts, object{"type": "input_image", "image_url": url, "detail": openaiopts.Detail})
+				})
+			input = append(input, object{"role": "user", "content": parts})
 		case "assistant":
 			prev = turn{}
 			if json.Unmarshal(m.Opaque, &prev) != nil || len(prev.Items) == 0 {
