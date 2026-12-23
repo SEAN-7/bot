@@ -170,7 +170,7 @@ long. Each call's token usage is in your journal; its four counts add up to
 the context in use.
 
 **Provider failures.** A failed call is retried with delays doubling from
-2 seconds to 10 minutes, or after the wait the provider asks for if that is
+2 seconds to a minute, or after the wait the provider asks for if that is
 longer (up to an hour). A run that is retrying keeps the configuration it
 started with. After 3 consecutive failures, "Provider failing
 since TIME: ERROR" is written to your `ERROR`; the next successful call

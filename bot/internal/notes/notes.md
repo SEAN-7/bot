@@ -3,6 +3,11 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.13.0
+- A failed model call is retried after at most a minute, or as long as the
+  provider asks. It was ten minutes, so a run could stand still that long after
+  the cause, such as an empty balance, was gone.
+
 ## 0.12.0
 - An option in `config.json` sets the processing tier: `service_tier` with the
   `openai` and `openai-compatible` plugins, `speed` with `anthropic`. Without

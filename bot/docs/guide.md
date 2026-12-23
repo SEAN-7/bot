@@ -198,7 +198,7 @@ message arrives.
 
 | `ERROR` says | What to do |
 | --- | --- |
-| `Provider failing since ...` | The provider is refusing or failing calls: often a wrong key or a reached spend limit. The agent keeps retrying, up to 10 minutes apart. To replace the key, see [Change a key or setting](install.md#change-a-key-or-setting). |
+| `Provider failing since ...` | The provider is refusing or failing calls: often a wrong key or a reached spend limit. The agent keeps retrying, up to a minute apart. To replace the key, see [Change a key or setting](install.md#change-a-key-or-setting). |
 | `Provider failing since ... Flex has no spare capacity ...` | The provider has no room at the flex tier. The agent keeps retrying at flex. Another tier in the agent's `config.json` applies from its next run; restarting the service ends the waiting run, after up to 15 minutes, and starts a new one. A changed `SERVICE_TIERS` applies from the next try. |
 | `Provider rejected the request: ...` | Usually a bad option in the agent's `config.json`. An agent whose last working settings are for the same provider runs on those and can fix it; this error means it has none, or they were rejected too, so correct the file yourself. |
 | `SERVICE_TIERS allows only flex ...` | See [Limit the processing tier](#limit-the-processing-tier). |

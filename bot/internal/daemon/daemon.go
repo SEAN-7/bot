@@ -64,7 +64,7 @@ func DefaultConfig(self string) Config {
 		CommandWait:    120 * time.Second,
 		MaxCommandWait: 600 * time.Second,
 		RetryBase:      2 * time.Second,
-		RetryMax:       10 * time.Minute,
+		RetryMax:       time.Minute,
 		ErrorAfter:     3,
 		DrainTimeout:   15 * time.Minute,
 		OutputClip:     16 << 10,
