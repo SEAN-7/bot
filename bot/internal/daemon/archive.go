@@ -166,7 +166,7 @@ func readArchive(r io.Reader, prefix string) (*archive, error) {
 			return errDamaged
 		}
 		if made.Format > format {
-			return fmt.Errorf("this file was made by version %s, which is newer than this one: install that version or a later one", made.Version)
+			return fmt.Errorf("this file was made by version %q, which is newer than this one: install that version or a later one", made.Version)
 		}
 		var c contents
 		if json.Unmarshal(data, &c) != nil {
@@ -204,6 +204,9 @@ func readArchive(r io.Reader, prefix string) (*archive, error) {
 // that an export writes, in a tree of one of its agents, below a directory it
 // also has.
 func (a *archive) check(prefix string) error {
+	if strings.ContainsFunc(a.Zone, func(r rune) bool { return r <= ' ' || r > '~' }) || len(a.Zone) > 64 {
+		return errors.New("bad time zone in the file") // it goes in a note to the agents
+	}
 	users, ids := map[string]bool{}, map[string]string{}
 	for _, u := range a.Agents {
 		base := path.Base(u.ID)
@@ -234,7 +237,7 @@ func (a *archive) check(prefix string) error {
 			case "log":
 				ok = ids[p[1]] != "" && e.Link == "" && (len(p) == 2 && e.Sum == "" || len(p) > 2 && dir(path.Dir(name)))
 			case "cron":
-				ok = len(p) == 2 && users[p[1]] && e.Sum != "" && e.Link == ""
+				ok = len(p) == 2 && users[p[1]] && e.Sum != "" && e.Link == "" && e.Size < 1<<20
 			default:
 				ok = false
 			}

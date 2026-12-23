@@ -173,7 +173,7 @@ func TestImportDamaged(t *testing.T) {
 	b.Bytes()[b.Len()/2] ^= 1
 	refused(t, "gzip altered", b.Bytes(), damaged)
 	newer := bytes.Replace(file, []byte(`{"Format":1,"Version":"dev"`), []byte(`{"Format":2,"Version":"9.9"`), 1)
-	refused(t, "newer", newer, "made by version 9.9, which is newer")
+	refused(t, "newer", newer, "made by version \"9.9\", which is newer")
 }
 
 func TestImportHostile(t *testing.T) {
@@ -395,6 +395,41 @@ func TestExportFollowsNothing(t *testing.T) {
 		if bytes.Contains(b.Bytes(), []byte("only root's")) {
 			t.Fatal("exported root's file")
 		}
+	}
+}
+
+// An agent can mount a folder of another machine in its home. Root may not even
+// look at it, and it could wait there for ever.
+func TestExportLeavesMounts(t *testing.T) {
+	h := newHarness(t, done())
+	h.start()
+	h.sendOwner("prior")
+	h.waitEnds("main", 1)
+	h.stop()
+	write(t, h.mainHome+"/my server/far.txt", "far away")
+	write(t, h.mainHome+"/near.txt", "near")
+	old := mountinfo
+	defer func() { mountinfo = old }()
+	mountinfo = filepath.Join(t.TempDir(), "mountinfo")
+	write(t, mountinfo, "36 35 98:0 / "+strings.ReplaceAll(h.mainHome, " ", `\040`)+`/my\040server rw - fuse.sshfs you@example.com: rw`+"\n")
+	var b bytes.Buffer
+	must(t, h.cfg.Export(t.Context(), &b))
+	if bytes.Contains(b.Bytes(), []byte("far away")) || !bytes.Contains(b.Bytes(), []byte("near")) {
+		t.Fatal("copied what is mounted")
+	}
+}
+
+// Cron runs a crontab at once, so it comes when root has finished in the homes.
+func TestImportCrontabLast(t *testing.T) {
+	h := newHarness(t)
+	os.RemoveAll(h.mainCtrl)
+	bin := t.TempDir()
+	write(t, bin+"/crontab", "#!/bin/sh\ntest -e '"+h.mainHome+"/config.json' && test -d '"+h.mainCtrl+"' && cat >'"+bin+"/got'")
+	must(t, os.Chmod(bin+"/crontab", 0o755))
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	must(t, h.cfg.Import(bytes.NewReader(made(t, []User{{"agent-1", "main"}}, entry{Path: "cron/agent-1"})), elsewhere))
+	if !fileContains(bin+"/got", "bytes") {
+		t.Fatal("no crontab")
 	}
 }
 

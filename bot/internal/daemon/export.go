@@ -27,7 +27,10 @@ var (
 	pauseLimit = 2 * time.Minute  // and then a slow reader fails, not the agents
 )
 
-var cgroups = "/sys/fs/cgroup/user.slice"
+var (
+	cgroups   = "/sys/fs/cgroup/user.slice"
+	mountinfo = "/proc/self/mountinfo"
+)
 
 // hold keeps an export from copying while a command runs. The returned function
 // lets go. The kernel does too if this process dies.
@@ -215,6 +218,8 @@ type exporter struct {
 	n     int   // of the pass
 	bytes int64 // copied so far
 	torn  string
+	// where something is mounted
+	mounts map[string]bool
 }
 
 func (x *exporter) agents() ([]User, error) {
@@ -233,6 +238,9 @@ func (x *exporter) agents() ([]User, error) {
 // has gone.
 func (x *exporter) pass(ctx context.Context, users []User) error {
 	x.n++
+	if err := x.findMounts(); err != nil {
+		return err
+	}
 	for _, u := range users {
 		if err := x.tree(ctx, "home/"+u.Name, x.Home(u.Name), true); err != nil {
 			return err
@@ -254,6 +262,19 @@ func (x *exporter) pass(ctx context.Context, users []User) error {
 	return nil
 }
 
+// findMounts notes where another file system begins. What is mounted in a home is
+// not the agent's, and root may be refused there or wait for ever.
+func (x *exporter) findMounts() error {
+	data, err := os.ReadFile(mountinfo)
+	x.mounts = map[string]bool{}
+	for line := range strings.Lines(string(data)) {
+		if f := strings.Fields(line); len(f) > 4 {
+			x.mounts[strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(f[4])] = true
+		}
+	}
+	return err
+}
+
 // tree copies a directory. The agent can change it at any moment, so root reads
 // it only through an os.Root, which no planted link leads out of.
 func (x *exporter) tree(ctx context.Context, name, dir string, links bool) error {
@@ -267,15 +288,13 @@ func (x *exporter) tree(ctx context.Context, name, dir string, links bool) error
 		return err
 	}
 	defer root.Close()
-	info, err := root.Stat(".")
-	if err != nil {
-		return err
-	}
-	device := info.Sys().(*syscall.Stat_t).Dev
 	var walk func(rel string) error
 	walk = func(rel string) error {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if rel != "." && x.mounts[filepath.Join(dir, rel)] {
+			return nil
 		}
 		info, err := root.Lstat(rel)
 		if err != nil {
@@ -287,9 +306,6 @@ func (x *exporter) tree(ctx context.Context, name, dir string, links bool) error
 		same := ok && !old.fresh && alike(old.was, st)
 		switch {
 		case info.IsDir():
-			if st.Dev != device {
-				return nil // something mounted here is not the agent's
-			}
 			if !same {
 				if err := x.add(e, st); err != nil {
 					return err

@@ -57,7 +57,7 @@ func (c Config) Import(f io.ReadSeeker, config plugin.Config) (err error) {
 	if free, need := int64(fs.Bavail)*fs.Bsize, a.size(); need > free-256<<20 {
 		return fmt.Errorf("not enough disk space: it needs %d MB and there are %d", need>>20+256, free>>20)
 	}
-	im := &importer{Config: c, archive: a, roots: map[string]place{}}
+	im := &importer{Config: c, archive: a, roots: map[string]place{}, crontabs: map[string][]byte{}}
 	defer func() {
 		im.close()
 		if err != nil {
@@ -76,7 +76,17 @@ func (c Config) Import(f io.ReadSeeker, config plugin.Config) (err error) {
 	if err := im.finish(); err != nil {
 		return err
 	}
-	return im.start(config)
+	if err := im.start(config); err != nil {
+		return err
+	}
+	for user, data := range im.crontabs { // last, because cron starts them at once
+		cmd := exec.Command("crontab", "-u", user, "-")
+		cmd.Stdin = bytes.NewReader(data)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("crontab of %s: %v: %s", user, err, out)
+		}
+	}
+	return nil
 }
 
 // empty refuses a machine that has agents, or anything left of one.
@@ -109,7 +119,8 @@ type place struct {
 type importer struct {
 	Config
 	*archive
-	roots map[string]place // by "home/agent-1" and the like
+	roots    map[string]place // by "home/agent-1" and the like
+	crontabs map[string][]byte
 }
 
 func (im *importer) close() {
@@ -197,11 +208,7 @@ func (im *importer) file(n int, _ *tar.Header, r io.Reader) error {
 		if err != nil {
 			return err
 		}
-		cmd := exec.Command("crontab", "-u", user, "-")
-		cmd.Stdin = bytes.NewReader(data)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("crontab of %s: %v: %s", user, err, out)
-		}
+		im.crontabs[user] = data
 		return nil
 	}
 	p, rel := im.find(name)
