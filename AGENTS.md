@@ -11,7 +11,8 @@ when changing the site).
 
 ## Workflow
 
-- Go standard library only. Tests run here, not on GitHub: `sh test.sh` at the
+- Go standard library only in the harness; the website also uses SQLite and a
+  markdown renderer. Tests run here, not on GitHub: `sh test.sh` at the
   repository root runs all of them, the root privilege tests and the
   reproducible release check included. `sh test.sh origin/main` runs only those
   that the commits since can affect.
