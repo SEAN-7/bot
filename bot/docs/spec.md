@@ -315,9 +315,14 @@ Sources live in `plugins/<name>/`; releases publish each as
 installs against the checksums pinned in it. `agent provider install`
 itself trusts the local file supplied by root.
 
+All three plugins check an image's header before sending it. If the provider
+still rejects the request as malformed, images that do not decode in full are
+replaced by a text block and the request is sent once more. WebP, which Go
+cannot decode, is always replaced then.
+
 - **anthropic**: Messages API, `ANTHROPIC_API_KEY`. Cache markers on each
   system segment (at most the last three) and the latest message. Declares
-  JPEG, PNG and GIF; each image follows its message's text as a text block
+  JPEG, PNG, GIF and WebP; each image follows its message's text as a text block
   naming the file and an image block. An image over 5 MiB, undecodable, or
   over 8000 px a side is replaced by a text block saying so and naming the
   file, so the request still goes through. HTTP 413 is `context_overflow`
@@ -330,7 +335,7 @@ itself trusts the local file supplied by root.
   replays all output items in order through `opaque`, including encrypted
   reasoning, and pairs each shell result with the provider’s function
   call ID. Cached tokens are subtracted from input and counted separately.
-  An `OPENAI_MODELS` entry ending in `+images` declares JPEG and PNG; each
+  An `OPENAI_MODELS` entry ending in `+images` declares JPEG, PNG and WebP; each
   image follows its message's text, behind a label naming its file, with
   `detail: high`, which fits a photo in about 3,000 tokens on current models.
   One that cannot be decoded is replaced by a text block saying so.

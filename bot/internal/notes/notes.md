@@ -4,9 +4,12 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.10.0
-- The `openai` and `openai-compatible` plugins send JPEG and PNG images to the
-  models listed with `+images` in `OPENAI_MODELS`; those models have
-  `image_types` in `providers.json`. GIF, WebP and HEIC files still arrive as notes.
+- The `openai` and `openai-compatible` plugins send JPEG, PNG and WebP images
+  to the models listed with `+images` in `OPENAI_MODELS`; those models have
+  `image_types` in `providers.json`. The `anthropic` plugin also takes WebP now.
+- The note about a binary file gives the image types you can see, and that a
+  copy converted to one of them and put in `~/inbox/` is shown to you.
+- A damaged image no longer ends the run: a note naming the file replaces it.
 - An upgrade leaves a provider plugin that is not part of the release as it
   is. Before, an offline upgrade stopped there.
 - The human has a `bot` command. It writes their message into a top-level

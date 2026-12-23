@@ -1,19 +1,16 @@
 package openaiopts
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
 
 	"github.com/SEAN-7/bot/internal/proto"
+	pictures "github.com/SEAN-7/bot/plugins/internal/images"
 )
 
 // imageTypes are what a model listed with +images is sent. OpenAI also takes
-// WebP, which Go cannot check without a module, and GIF, but not animated.
-var imageTypes = []string{"image/jpeg", "image/png"}
+// GIF, but some of OpenRouter's hosts refuse it.
+var imageTypes = []string{"image/jpeg", "image/png", "image/webp"}
 
 // Detail is sent with every image. OpenAI's default for its newest models is
 // full size, which costs a 12-megapixel photo about 14,000 tokens on every
@@ -25,7 +22,7 @@ const Detail = "high"
 // request the server rejects would cost the whole run.
 func Images(images []proto.Image, text, picture func(string)) {
 	for _, img := range images {
-		if _, _, err := image.DecodeConfig(bytes.NewReader(img.Data)); err != nil {
+		if _, _, err := pictures.Size(img); err != nil {
 			text(fmt.Sprintf("[image not shown: could not decode it: %v. File: %s]", err, img.File))
 			continue
 		}

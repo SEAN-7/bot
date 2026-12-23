@@ -80,6 +80,7 @@ import (
 	"strings"
 
 	"github.com/SEAN-7/bot/internal/proto"
+	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
 )
 
@@ -182,6 +183,10 @@ func fail(format string, args ...any) proto.CompleteResponse {
 }
 
 func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
+	return images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) })
+}
+
+func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
 	body, err := buildRequest(req)
 	if err != nil {
 		return proto.CompleteResponse{Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: err.Error()}}
@@ -208,18 +213,20 @@ func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.
 		return fail("reading response (HTTP %d): %v", httpResp.StatusCode, err)
 	}
 	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
+		// Some of OpenRouter's hosts answer 415 to an image they cannot take.
+		rejected := httpResp.StatusCode == http.StatusBadRequest || httpResp.StatusCode == http.StatusUnsupportedMediaType
 		var e chatResponse
 		if json.Unmarshal(data, &e) == nil && e.Error != nil && e.Error.Message != "" {
 			resp := fail("HTTP %d: %s", httpResp.StatusCode, e.Error.Message)
 			if e.Error.overflow() {
 				resp.Error.Kind = proto.ErrContextOverflow
-			} else if httpResp.StatusCode == http.StatusBadRequest {
+			} else if rejected {
 				resp.Error.Kind = proto.ErrInvalidRequest
 			}
 			return resp
 		}
 		resp := fail("HTTP %d: %s", httpResp.StatusCode, clip(string(data), 2000))
-		if httpResp.StatusCode == http.StatusBadRequest {
+		if rejected {
 			resp.Error.Kind = proto.ErrInvalidRequest
 		}
 		return resp

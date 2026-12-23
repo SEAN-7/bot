@@ -543,7 +543,7 @@ func TestDescribeDeclaresImages(t *testing.T) {
 		t.Fatal("no models")
 	}
 	for _, m := range d.Models {
-		if !reflect.DeepEqual(m.ImageTypes, []string{"image/jpeg", "image/png", "image/gif"}) {
+		if !reflect.DeepEqual(m.ImageTypes, []string{"image/jpeg", "image/png", "image/gif", "image/webp"}) {
 			t.Errorf("model %s declares image types %v", m.ID, m.ImageTypes)
 		}
 	}

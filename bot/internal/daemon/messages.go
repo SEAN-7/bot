@@ -26,4 +26,5 @@ const (
 	MsgLimitParentFmt    = "Subagent %s was not started: agent limit reached (max_agents=%d)."
 	MsgImageShownFmt     = "[%s, %d bytes, shown below]"
 	MsgBinaryFmt         = "[binary file not shown: %s, %d bytes. File: %s]"
+	MsgBinaryImagesFmt   = "[binary file not shown: %s, %d bytes. File: %s. You can see images of these types, up to 16 MiB: %s. A copy converted to one of them and put in ~/inbox/ is shown to you after that command]"
 )

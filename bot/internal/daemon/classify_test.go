@@ -46,7 +46,7 @@ func TestClassify(t *testing.T) {
 		{name: "png not accepted", data: encodePNG(4, 4), types: []string{"image/jpeg"}, want: []string{"[binary file not shown: image/png, ", path}},
 		{name: "no-image model", data: encodePNG(4, 4), types: []string{}, want: []string{"[binary file not shown: image/png, "}},
 		{name: "oversized image is binary note", data: encodePNG(4, 4), size: 16<<20 + 1, want: []string{"[binary file not shown: image/png, 16777217 bytes", path}},
-		{name: "binary", data: []byte{0xff, 0x00, 0x01, 0x02}, want: []string{"[binary file not shown:", "4 bytes", path}},
+		{name: "binary", data: []byte{0xff, 0x00, 0x01, 0x02}, want: []string{"[binary file not shown:", "4 bytes", path, "images of these types, up to 16 MiB: image/jpeg, image/png, image/gif."}},
 		{name: "latin-1 text is binary", data: []byte("caf\xe9 au lait"), want: []string{"[binary file not shown: not valid UTF-8 text, 12 bytes."}},
 		{name: "utf-8 text", data: []byte("héllo"), text: true},
 		{name: "truncated rune at read limit is text", data: []byte("héllo")[:2], size: 100, text: true},

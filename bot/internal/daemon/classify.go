@@ -38,6 +38,9 @@ func classify(data []byte, size int64, path string, accepted []string) (text boo
 		if strings.HasPrefix(typ, "text/") { // e.g. Latin-1 text
 			typ = "not valid UTF-8 text"
 		}
+		if len(accepted) > 0 {
+			return false, fmt.Sprintf(MsgBinaryImagesFmt, typ, size, path, strings.Join(accepted, ", ")), nil
+		}
 		return false, fmt.Sprintf(MsgBinaryFmt, typ, size, path), nil
 	}
 	return true, "", nil

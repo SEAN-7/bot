@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/SEAN-7/bot/internal/proto"
+	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
 )
 
@@ -109,7 +110,11 @@ func failure(kind, msg string) proto.CompleteResponse {
 	return proto.CompleteResponse{Error: &proto.Error{Kind: kind, Message: msg}}
 }
 
-func (h handler) Complete(ctx context.Context, r proto.CompleteRequest) proto.CompleteResponse {
+func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
+	return images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) })
+}
+
+func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.CompleteResponse {
 	key := os.Getenv("OPENAI_API_KEY")
 	if key == "" {
 		return failure(proto.ErrInvalidRequest, "OPENAI_API_KEY is missing")

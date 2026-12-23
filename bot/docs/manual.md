@@ -148,7 +148,9 @@ How the provider caches these between calls, and what that costs, is the
   plugin's own words. If the journal copy fails, the image stays in the inbox.
 - Any other non-UTF-8 file, such as a PDF, an image of a type your model
   does not accept, or one over 16 MiB, arrives as "[binary file not shown:
-  TYPE, N bytes. File: PATH]".
+  TYPE, N bytes. File: PATH]". If your model accepts images, the note also
+  gives their types, and that a copy converted to one of them and put in
+  `~/inbox/` is shown to you.
 
 **Ending a run.** A reply without a command ends the run; the reply goes
 only to your journal. A run also ends when the context is too large (see

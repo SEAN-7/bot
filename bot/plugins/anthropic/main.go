@@ -80,16 +80,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/SEAN-7/bot/internal/proto"
+	"github.com/SEAN-7/bot/plugins/internal/images"
 )
 
 const (
@@ -115,10 +112,9 @@ var (
 	disableable = []string{"adaptive", "disabled"}
 )
 
-// imageTypes is what this plugin sends as image input, for every model: the
-// types it can check before sending. The API also takes WebP, which Go
-// cannot decode without a module.
-var imageTypes = []string{"image/jpeg", "image/png", "image/gif"}
+// imageTypes is what this plugin sends as image input, for every model: all
+// that the API takes.
+var imageTypes = []string{"image/jpeg", "image/png", "image/gif", "image/webp"}
 
 // Image limits from the Messages API: 5 MB a file and 8000 px a side.
 const (
@@ -133,12 +129,12 @@ func imageNote(img proto.Image) string {
 	if len(img.Data) > imageMaxBytes {
 		return fmt.Sprintf("[image not shown: %d bytes is over 5 MiB. File: %s]", len(img.Data), img.File)
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(img.Data))
+	width, height, err := images.Size(img)
 	if err != nil {
 		return fmt.Sprintf("[image not shown: could not decode it: %v. File: %s]", err, img.File)
 	}
-	if cfg.Width > imageMaxEdge || cfg.Height > imageMaxEdge {
-		return fmt.Sprintf("[image not shown: %dx%d is over %d px a side. File: %s]", cfg.Width, cfg.Height, imageMaxEdge, img.File)
+	if width > imageMaxEdge || height > imageMaxEdge {
+		return fmt.Sprintf("[image not shown: %dx%d is over %d px a side. File: %s]", width, height, imageMaxEdge, img.File)
 	}
 	return ""
 }
@@ -321,6 +317,10 @@ func fail(format string, args ...any) proto.CompleteResponse {
 }
 
 func (h handler) Complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
+	return images.Retry(req, func(req proto.CompleteRequest) proto.CompleteResponse { return h.complete(ctx, req) })
+}
+
+func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.CompleteResponse {
 	if h.apiKey == "" {
 		return fail("ANTHROPIC_API_KEY is not set")
 	}

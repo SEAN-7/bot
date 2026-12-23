@@ -24,7 +24,7 @@ It also puts a read-only Git checkout of the release, with its history, at
 `OPENAI_MODELS` is a comma-separated list of model IDs, each optionally
 `id=context_tokens`. Choose models that support function calling. From 0.10.0,
 `+images` at the end of an entry (`id=context_tokens+images` or `id+images`)
-sends that model the JPEG and PNG images in its inbox; a server whose model
+sends that model the JPEG, PNG and WebP images in its inbox; a server whose model
 takes only text may refuse the request. The
 `openai` plugin carries encrypted reasoning between commands within a run.
 
