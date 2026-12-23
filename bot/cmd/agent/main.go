@@ -10,10 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/SEAN-7/bot/internal/chat"
 	"github.com/SEAN-7/bot/internal/cli"
 	"github.com/SEAN-7/bot/internal/daemon"
 	"github.com/SEAN-7/bot/internal/fsio"
@@ -24,11 +26,47 @@ import (
 )
 
 func main() {
+	// The installer links bot to this binary.
+	if filepath.Base(os.Args[0]) == "bot" {
+		if err := bot(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bot:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	e := env{l: layout.Default(), euid: os.Geteuid(), out: os.Stdout}
 	if err := run(os.Args[1:], e); err != nil {
 		fmt.Fprintln(os.Stderr, "agent:", err)
 		os.Exit(1)
 	}
+}
+
+// bot is the human's chat command (internal/chat). Inboxes and journals are
+// open to root only, so it runs itself again with sudo when it has to.
+func bot(args []string) error {
+	info, err := os.Stdin.Stat()
+	e := chat.Env{
+		Layout: layout.Default(), In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
+		Terminal: err == nil && info.Mode()&os.ModeCharDevice != 0,
+		Poll:     200 * time.Millisecond, Patience: 10 * time.Second,
+	}
+	if os.Geteuid() != 0 {
+		e.BecomeRoot = func() error {
+			self, err := exec.LookPath(os.Args[0])
+			if err != nil {
+				return err
+			}
+			if self, err = filepath.Abs(self); err != nil {
+				return err
+			}
+			sudo, err := exec.LookPath("sudo")
+			if err != nil {
+				return errors.New("run as root")
+			}
+			return syscall.Exec(sudo, append([]string{"sudo", "--", self}, args...), os.Environ())
+		}
+	}
+	return chat.Run(context.Background(), args, e)
 }
 
 // env is what run takes from the process, so tests can supply their own.

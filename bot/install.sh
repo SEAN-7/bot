@@ -273,6 +273,12 @@ UNIT
 	systemctl reset-failed agent 2>/dev/null || true
 	if [ -d "$source_dir" ]; then mv "$source_dir" "$stage/previous"; fi
 	mv "$stage/new" "$source_dir"
+	# The human's chat command is the same binary by another name.
+	if [ ! -e /usr/local/bin/bot ] && [ ! -L /usr/local/bin/bot ]; then
+		ln -s agent /usr/local/bin/bot
+	elif [ "$(readlink /usr/local/bin/bot)" != agent ]; then
+		say "warning: /usr/local/bin/bot is something else, so the bot command was not installed"
+	fi
 	if [ "$staging" = yes ]; then
 		printf '%s\n' "$VERSION" >/var/lib/agent/version
 		say "Image staged. Restore state and identities before enabling agent."
@@ -296,8 +302,8 @@ UNIT
 			mv /etc/agent/agents/main/.config.json /etc/agent/agents/main/config.json; }; then
 			die "the harness is running, but creating the main agent failed (see above); once the cause is fixed, write {\"provider\":\"$provider\",\"model\":\"$model\"} to /etc/agent/agents/main/config.json"
 		fi
-		say "Installed v$VERSION. Next: send main a first message, as \"Talk to it\" in the README shows"
-		say "  (https://github.com/SEAN-7/bot#talk-to-it); /etc/agent/agents/main/ERROR says why if it does not start."
+		say "Installed v$VERSION. Say hello: bot \"Hello. What can you do?\""
+		say "  More: https://github.com/SEAN-7/bot#talk-to-it. /etc/agent/agents/main/ERROR says why if it does not start."
 	fi
 }
 

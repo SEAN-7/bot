@@ -28,25 +28,16 @@ creates your main agent, `main`.
 
 ## Talk to it
 
-You send a message by putting a file in the agent's inbox. This shell
-function does it for you; add it to your `~/.bashrc` to keep it:
-
 ```bash
-send() { # send NAME "text"
-	sudo sh -c 'h=/etc/agent/agents/$1/home f=$(date -u +%Y%m%dT%H%M%S.%NZ).md
-		printf "%s\n" "$2" >"$h/.$f" && mv "$h/.$f" "$h/inbox/$f"' sh "$1" "$2"
-}
+bot "Hello. What can you do?"
 ```
 
-Say hello, then look in the agent's home for its reply:
+This sends the message, waits and prints the reply. Run `bot` on its own to
+chat.
 
-```bash
-send main "Hello. Read your README, then tell me how you plan to keep notes, and where you will leave your replies to me."
-sudo ls /etc/agent/agents/main/home/
-```
-
-Replies are files, so you see them when you look. To chat from your phone
-instead, [have the agent set up Telegram](bot/docs/guide.md#chat-over-telegram).
+The `bot` command comes with version 0.10.0. On an older one, upgrade or
+[write the message by hand](bot/docs/guide.md#messages-by-hand). To chat from
+your phone, [have the agent set up Telegram](bot/docs/guide.md#chat-over-telegram).
 
 If nothing happens, see [Troubleshooting](bot/docs/guide.md#troubleshooting).
 

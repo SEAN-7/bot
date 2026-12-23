@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,6 +75,23 @@ func TestReplacedCommandsGone(t *testing.T) {
 		err := run(args, e)
 		if err == nil || !(strings.Contains(err.Error(), "unknown command") || strings.Contains(err.Error(), "usage: agent provider install")) {
 			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// The installer links bot to the agent binary, which goes by its name.
+func TestBotLink(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("go", "build", "-o", filepath.Join(dir, "agent"), ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.Symlink("agent", filepath.Join(dir, "bot")); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"bot": "Usage: bot", "agent": "agent daemon"} {
+		out, err := exec.Command(filepath.Join(dir, name), "--help").CombinedOutput()
+		if err != nil || !strings.Contains(string(out), want) {
+			t.Errorf("%s: %v: %s", name, err, out)
 		}
 	}
 }

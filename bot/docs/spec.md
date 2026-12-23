@@ -46,7 +46,8 @@ checkout available to every agent.
   file the sender writes into the recipient's inbox, a subagent is a
   directory holding a `config.json`, and journals, providers and the source
   are files to read. The binary is the daemon, its file helper and root's
-  plugin installer.
+  plugin installer; `bot`, the human's chat command, only writes and reads
+  those files.
 - **Upgrades are not announced.** Nothing is written to an agent for an
   upgrade; the release tag and each run's `start` record carry the version.
 - **The repository is public.** Installs download release assets without
@@ -69,6 +70,7 @@ checkout available to every agent.
 | Path | Owner, mode | Contents |
 | --- | --- | --- |
 | `/usr/local/bin/agent` | root, 0755 | The harness binary |
+| `/usr/local/bin/bot` | root, link | To `agent`, which by this name is the chat command |
 | `/etc/agent/` | root, 0711 | Root's place in the tree: `settings.json` (0600), `credentials/`, `plugins/`, `agents/` |
 | `/etc/agent/credentials/NAME.env` | root, 0600 | Plugin settings as `KEY=value` lines |
 | `/etc/agent/plugins/` | root:agent-provider, 0750 | Plugin executables (same owner and mode) |
@@ -347,6 +349,16 @@ prompt for missing settings and refresh `providers.json`) and
 `agent help`. The commands 0.7.0 kept (`new`, `remove`, `send`, `message`,
 `messages`, `log`, `provider describe`, `version`) were removed in 0.8.0.
 
+Called as `bot`, through the link the installer makes, the binary is the
+human's chat command (`internal/chat`). The daemon does not know about it. It
+runs itself again with `sudo` unless root, writes the message to a temporary
+file in `/home/.inbox` (root's, so no agent can interfere) and renames it into
+`/home/.inbox/agent-N/`, never through a link in the agent's home. It then
+follows the journal from where it ended before the message: past the
+message's `inbox` record, it prints the text of the reply that ends the run,
+without control characters, and follows a `context` or `interrupted` end into
+the next run. While it waits it shows the agent's `ERROR`.
+
 ## Source
 
 The installer stages a checkout of the release tag before stopping the
@@ -379,7 +391,8 @@ the `agent` binary and the release's plugins. It:
    predating 0.4.1 must first upgrade to 0.4.1.
 3. Stops the service (runs finish first), installs the binary, keeping the
    previous one to restore if anything fails before the service starts, and
-   creates `agent-provider` and the directories above.
+   creates `agent-provider` and the directories above. Links `bot` to it,
+   with a warning instead if something else has that name.
 4. Fresh install: asks for a provider, downloads it, verifies it against
    the pinned checksum, installs it with `agent provider install` (which
    prompts for its settings), and asks for a model. Upgrade: reinstalls

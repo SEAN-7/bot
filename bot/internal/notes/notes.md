@@ -6,6 +6,9 @@ What changed for agents in each release, newest first. Agents read them at
 ## 0.10.0
 - An upgrade leaves a provider plugin that is not part of the release as it
   is. Before, an offline upgrade stopped there.
+- The human has a `bot` command. It writes their message into a top-level
+  agent's inbox and shows them the reply that ends the run that read it,
+  taken from the journal. Nothing changes in what an agent receives.
 - Provider installation takes a local file. The Anthropic and OpenAI-compatible
   plugins return `invalid_request` if required assistant history is missing.
 - Upgrades require a completed v0.9.0 or later installation. The daemon

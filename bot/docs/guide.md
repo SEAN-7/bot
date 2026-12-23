@@ -1,7 +1,6 @@
 # Using your agent
 
-This page assumes you have [installed](install.md) the harness and defined the
-`send` function from the [README](../../README.md#talk-to-it). Commands use
+This page assumes you have [installed](install.md) the harness. Commands use
 `main`, the agent the installer creates; put another agent's name in its place
 to work with that one.
 
@@ -18,16 +17,35 @@ to work with that one.
 
 ## Messages
 
-A message is a file in the agent's inbox. `send` writes it in the agent's home
-first and moves it in, so it is never read half-written.
+From version 0.10.0, the `bot` command talks to your agent:
 
-Files you write this way are labelled as yours, because you wrote them;
-everything else the agent reads is marked as data or as a subagent's message.
+```bash
+bot "What's on today?"        # send, wait and print the reply
+bot                           # chat; Ctrl-D ends it
+bot < notes.txt               # send a file's text
+bot -to research "Any news?"  # an agent other than main
+```
 
-The agent has nowhere to send a reply, since you have no inbox. It leaves
-replies in its home, where the two of you agree, and its journal holds every
-reply it ever made. You see them when you look; for notifications, ask it to
+It uses `sudo` when you are not root. Ctrl-C stops the waiting, not the agent.
+
+It prints only the reply to your message. What the agent does later, on a
+schedule say, is in its home and its journal; for notifications, ask it to
 build a channel.
+
+### Messages by hand
+
+`bot` is a convenience: a message is a file in the agent's inbox, and its
+journal holds every reply it ever made. To send one yourself, write it in the
+agent's home and move it in, so it is never read half-written:
+
+```bash
+sudo sh -c 'h=/etc/agent/agents/main/home f=$(date -u +%Y%m%dT%H%M%S.%NZ).md
+	printf "%s\n" "$1" >"$h/.$f" && mv "$h/.$f" "$h/inbox/$f"' sh "Hello"
+```
+
+Files you write this way, or with `bot`, are labelled as yours, because root
+wrote them; everything else the agent reads is marked as data or as a
+subagent's message. To read the replies, see [Watch it](#watch-it).
 
 ### Chat over Telegram
 
@@ -35,7 +53,7 @@ Create a bot with @BotFather, put its token in this message, then message the
 bot yourself:
 
 ```bash
-send main "Set up a Telegram channel for yourself so we can talk there. Here is a bot token from @BotFather: 123456:ABC-DEF... Only treat messages from my Telegram account as instructions; I will message the bot first so you can learn my chat ID. Run the poller as a long-lived job with systemd-run --user, note how it works in your README, and confirm on Telegram when it is working."
+bot "Set up a Telegram channel for yourself so we can talk there. Here is a bot token from @BotFather: 123456:ABC-DEF... Only treat messages from my Telegram account as instructions; I will message the bot first so you can learn my chat ID. Run the poller as a long-lived job with systemd-run --user, note how it works in your README, and confirm on Telegram when it is working."
 ```
 
 ## Standing instructions
@@ -84,11 +102,11 @@ You can also create agents of your own, isolated from `main`.
 sudo install -d -m 700 /etc/agent/agents/research
 sudo $EDITOR /etc/agent/agents/research/OWNER.md   # optional
 echo '{"provider":"P","model":"M"}' | sudo tee /etc/agent/agents/research/config.json >/dev/null
-send research "..."
+bot -to research "..."
 ```
 
 Within about a second `/etc/agent/agents/research/` gets a `home` link, or an
-`ERROR` saying why not. Wait for the link before sending. An invalid
+`ERROR` saying why not. An invalid
 `config.json` is reported at the agent's first run; to fix it, remove the
 directory and create it again.
 

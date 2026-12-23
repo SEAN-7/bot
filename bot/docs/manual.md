@@ -258,7 +258,9 @@ this precedence; it does not enforce it.
   or read what is in it. Your file reaches your owner with `"from":
   "agents/NAME"` (NAME is yours). When your owner is the human there is no
   `~/owner`: the human reads your home, so leave what you have to say
-  where you have agreed to.
+  where you have agreed to. The human may also use the `bot` command,
+  which writes their message into your inbox, waits, and shows them the
+  reply that ends the run that read it.
 - **To a subagent:** write into `~/agents/NAME/home/inbox/`, which exists
   once NAME is admitted. Your file reaches it with `"from": "owner"`.
 - The label comes from the file's owner, which the kernel sets: a file
