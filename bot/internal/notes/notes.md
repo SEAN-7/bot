@@ -3,6 +3,10 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.13.0
+- A provider's redirect to another host, or from https to http, is not followed:
+  the call fails and says where it led. An answer over 32 MB fails too.
+
 ## 0.12.0
 - An option in `config.json` sets the processing tier: `service_tier` with the
   `openai` and `openai-compatible` plugins, `speed` with `anthropic`. Without
