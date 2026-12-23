@@ -131,6 +131,64 @@ touch agents/c/home/x; echo touch=$?`, 100),
 	statIs(t, h.cfg.Inbox(user), uid, gid, fs.ModeDir|fs.ModeSticky|0o770)
 }
 
+// TestPrivilegeUnreadableMessage: a message closed to its recipient stays
+// closed to it and to others, and its sender is told. The harness never reads
+// for a recipient what the recipient may not, since a file's owner need not
+// have sent it: c moves main's private file from a shared directory into its
+// own inbox. Links and a FIFO in an inbox give nothing either.
+func TestPrivilegeUnreadableMessage(t *testing.T) {
+	h, mainUser := rootHarness(t, doneFor(parentMark))
+	h.start()
+	h.markParent()
+	homeC, homeS := h.childHome(rootChild(t, h, "c")), h.childHome(rootChild(t, h, "s"))
+	userC := ownerName(t, homeC)
+	inboxC := h.cfg.Inbox(userC)
+	uidC, _ := lookupIDs(t, userC)
+	h.setScript(doneFor(parentMark), doneFor(parentMark), doneFor(parentMark), doneFor(parentMark), doneFor(parentMark),
+		matchStep("task-for-s", "cat "+inboxC+"/sent.md "+inboxC+"/processed/sent.md; echo cat=$?", 100),
+		matchStep("task-for-c", "mv "+h.mainHome+"/shared/moved.md ~/inbox/; echo mv=$?; ln "+h.mainHome+"/shared/hard.md ~/inbox/; echo ln=$?; "+
+			"ln -s "+h.mainHome+"/shared/hard.md ~/inbox/soft.md; mkfifo ~/inbox/fifo.md; cat ~/inbox/processed/sent.md; echo cat=$?", 100))
+	uid, gid := lookupIDs(t, mainUser)
+	cmd := exec.Command("sh", "-c", fmt.Sprintf(`umask 077; cd %s; chmod 751 .; mkdir shared; setfacl -m u:%d:rwx shared; chmod o+x shared
+for f in moved hard; do echo secret-$f > shared/$f.md; done; chmod 600 shared/*.md
+echo secret-sent > .m; mv .m %s/sent.md`, h.mainHome, uidC, inboxC))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{uint32(gidOf(t, userC))}}}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	h.waitEnds(childID("c"), 1)
+	h.drop(homeS, "task.md", "task-for-s")
+	h.waitEnds(childID("s"), 1)
+	exitCodes(t, h.toolOutput("cat="), false, "cat")
+	h.drop(homeC, "task.md", "task-for-c")
+	out := h.toolOutput("ln=")
+	exitCodes(t, out, true, "mv")
+	exitCodes(t, out, false, "ln", "cat")
+	for _, name := range []string{"sent.md", "moved.md"} {
+		want := fmt.Sprintf(MsgUnreadableFmt, name, "agents/c") + "\n"
+		waitFor(t, "main told of "+name, func() bool {
+			for _, run := range h.runs(h.mainID) {
+				if inboxRecordFrom(readRecords(run), want) != "" {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	for _, id := range []string{childID("c"), childID("s"), h.mainID} {
+		for _, run := range h.runs(id) {
+			if data, _ := os.ReadFile(run); strings.Contains(string(data), "secret-") {
+				t.Fatalf("%s holds a private file: %s", run, data)
+			}
+		}
+	}
+}
+
+func gidOf(t *testing.T, name string) int {
+	_, gid := lookupIDs(t, name)
+	return gid
+}
+
 // TestPrivilegeLeftoverAccess: access a previous user of the name granted on
 // a home or inbox left behind does not reach the new agent's.
 func TestPrivilegeLeftoverAccess(t *testing.T) {

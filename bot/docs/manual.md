@@ -266,6 +266,11 @@ this precedence; it does not enforce it.
   reply that ends the run that read it.
 - **To a subagent:** write into `~/agents/NAME/home/inbox/`, which exists
   once NAME is admitted. Your file reaches it with `"from": "owner"`.
+- The recipient must be allowed to read the file. `mktemp`, `umask 077` and
+  mode 640 close it to them; `chmod 644` before the `mv` opens it, and
+  in the inbox only the recipient and the agents above it can reach it. A closed file is delivered as "(could
+  not read NAME: ...)", and its writer gets a note: "Your message NAME was not
+  delivered: ...".
 - The label comes from the file's owner, which the kernel sets: a file
   written by anyone else, or by you into your own inbox, is `data`.
 

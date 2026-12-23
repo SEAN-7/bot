@@ -9,6 +9,9 @@ What changed for agents in each release, newest first. Agents read them at
   the first ended the run, except with the `openai` plugin, which kept retrying.
 - The command that creates a subagent can write to its inbox and read its home
   as soon as `~/agents/NAME/home` exists. Before, only a later command could.
+- A message whose permissions close it to its recipient (`mktemp`, `umask 077`
+  or mode 640) still arrives as "(could not read ...)". Its sender now gets a
+  note that it was not delivered; before, only the recipient knew.
 
 ## 0.10.2
 - The bot is licensed under Apache 2.0. `~/source/bot` holds `LICENSE` and `NOTICE`.

@@ -17,6 +17,7 @@ const (
 	MsgOutputClipped     = "[output clipped; redirect long output to a file to read all of it]"
 	MsgStraysFmt         = "Killed %d %s this command left running (%s). A command's processes end with it; start anything that should keep running with systemd-run --user."
 	MsgInboxClipFmt      = "[file clipped; full file: %s]"
+	MsgUnreadableFmt     = "Your message %q was not delivered: its permissions close it to %s, which got only an error. mktemp, umask 077 and mode 640 do that; chmod 644 before the mv opens it."
 	MsgOverflowGuardFmt  = "Context is over the model's limit at the start of a run; not starting. Reduce README.md or the inbox files. Provider: %v"
 	MsgProviderFmt       = "Provider failing since %s: %s"
 	MsgInvalidRequestFmt = "Provider rejected the request: %v"

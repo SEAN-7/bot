@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -368,5 +369,29 @@ func TestVanishedInboxDoesNotCallModel(t *testing.T) {
 	main.run(context.Background())
 	if n := len(h.requests()); n != 0 {
 		t.Fatalf("model called %d times with nothing to say", n)
+	}
+}
+
+// The sender of a message its recipient may not read is told, once; the
+// recipient gets the reason in the message's place.
+func TestUnreadableMessageReported(t *testing.T) {
+	skipIfRoot(t)
+	h := newHarness(t, done(), done())
+	h.start()
+	home := h.childHome(makeChild(t, h, "c", true))
+	path := filepath.Join(home, "inbox", "m.md")
+	os.WriteFile(filepath.Join(home, "m"), []byte("private words"), 0)
+	os.Rename(filepath.Join(home, "m"), path)
+	got := h.waitEnds(childID("c"), 1)[1]
+	if content := got["content"].(string); !strings.HasPrefix(content, "(could not read m.md") {
+		t.Fatalf("recipient got %q", content)
+	}
+	want := fmt.Sprintf(MsgUnreadableFmt, "m.md", "agents/c") + "\n"
+	if from := inboxRecordFrom(h.waitEnds(h.mainID, 1), want); from == "" {
+		t.Fatalf("sender not told: %v", readRecords(h.runs(h.mainID)[0]))
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := len(h.requests()); n != 2 {
+		t.Fatalf("%d requests", n)
 	}
 }

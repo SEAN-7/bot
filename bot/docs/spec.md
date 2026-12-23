@@ -270,6 +270,12 @@ the kernel's record of who wrote it is the label (see Labels).
 - **Links.** The helper never reads through a symlink: a child that
   swapped its own inbox file for a link cannot make its parent's harness
   read what the link points at; the file is reported unreadable instead.
+- **Unreadable.** A file closed to the recipient is delivered as an error, and
+  its owner, if it is the recipient's parent or running subagent, gets a note;
+  otherwise the service log does. The harness never reads or opens it with
+  more rights than the recipient's: a file's uid says whose it is, not who put
+  it there, and an agent can move another's private file from a shared
+  directory into its own inbox.
 - Nothing is logged: the inbound side is in the recipient's journal, with
   its label.
 
