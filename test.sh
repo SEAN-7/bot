@@ -47,6 +47,11 @@ privilege() {
 }
 
 if touches '^bot/' && { [ "$changed" = all ] || echo "$changed" | grep '^bot/' | grep -qv '^bot/docs/'; }; then
+	# A machine that others share can have a "heavy", which runs one job at a time.
+	if [ -z "${HEAVY:-}" ] && command -v heavy >/dev/null; then
+		rm -rf "$tmp"
+		exec heavy sh test.sh "$@"
+	fi
 	check harness harness
 	check privilege privilege
 	check release release
