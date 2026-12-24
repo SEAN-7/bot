@@ -102,7 +102,7 @@ sudo tar -czf my-bot.tar.gz /home/agent-* /home/.inbox /var/log/agent /var/spool
 unpack it as the new bot's own user, `agent-1`:
 
 ```bash
-sudo -u agent-1 tar -xzC /home/agent-1 --one-top-level=old <my-bot.tar.gz
+sudo -u agent-1 tar -xz --one-top-level=/home/agent-1/old <my-bot.tar.gz
 ```
 
 Then tell the bot, which moves in by itself:
