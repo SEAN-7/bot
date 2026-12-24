@@ -352,7 +352,7 @@ func TestPrivilegeCommandLeftoversKilled(t *testing.T) {
 	h.start()
 	h.drop(h.mainHome, "go.md", "go")
 	h.waitEnds(h.mainID, 1)
-	if tool := h.toolOutput("started"); !strings.Contains(tool, "Killed 2 processes this command left running (sleep ×2)") {
+	if tool := h.toolOutput("started"); !strings.Contains(tool, "Killed what this command left running: sleep.") {
 		t.Fatalf("tool %q", tool)
 	}
 	if tool := h.toolOutput("sleeps="); !strings.Contains(tool, "sleeps=1") || strings.Contains(tool, "Killed") {

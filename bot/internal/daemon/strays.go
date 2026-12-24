@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -101,34 +102,11 @@ func killStrays(proc string, uid int, keep func() int) ([]string, error) {
 	return names, fmt.Errorf("processes of uid %d survived SIGKILL", uid)
 }
 
-// strayNote tells the agent what was killed: the count, and up to five
-// names with how often each occurred.
+// strayNote tells the agent what was killed: each name once.
 func strayNote(names []string) string {
 	if len(names) == 0 {
 		return ""
 	}
-	var order []string
-	count := map[string]int{}
-	for _, n := range names {
-		if count[n] == 0 {
-			order = append(order, n)
-		}
-		count[n]++
-	}
-	var parts []string
-	for i, n := range order {
-		if i == 5 {
-			parts = append(parts, "…")
-			break
-		}
-		if count[n] > 1 {
-			n += fmt.Sprintf(" ×%d", count[n])
-		}
-		parts = append(parts, n)
-	}
-	noun := "processes"
-	if len(names) == 1 {
-		noun = "process"
-	}
-	return fmt.Sprintf(MsgStraysFmt, len(names), noun, strings.Join(parts, ", "))
+	distinct := slices.Compact(slices.Sorted(slices.Values(names)))
+	return fmt.Sprintf(MsgStraysFmt, strings.Join(distinct, ", "))
 }

@@ -129,9 +129,8 @@ func TestStrayNote(t *testing.T) {
 		want  string
 	}{
 		{nil, ""},
-		{[]string{"python3"}, "Killed 1 process this command left running (python3)."},
-		{[]string{"bash", "sleep", "sleep"}, "Killed 3 processes this command left running (bash, sleep ×2)."},
-		{[]string{"a", "b", "c", "d", "e", "f", "a"}, "Killed 7 processes this command left running (a ×2, b, c, d, e, …)."},
+		{[]string{"python3"}, "Killed what this command left running: python3."},
+		{[]string{"bash", "sleep", "sleep"}, "Killed what this command left running: bash, sleep."},
 	} {
 		got := strayNote(c.names)
 		if c.want == "" {

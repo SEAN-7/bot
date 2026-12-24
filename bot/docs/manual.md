@@ -67,7 +67,7 @@ from before 0.9.0 need v0.9.0 to migrate the old inboxes first.
   not be started, the result is "could not run command: " and the error.
 - When a command finishes, every process of yours that it left running (in
   the background, with `&`, `nohup` or `setsid`) is killed, and the result
-  ends with "Killed N processes this command left running (names). A
+  ends with "Killed what this command left running: NAMES. A
   command's processes end with it; start anything that should keep running
   with systemd-run --user." Processes started with `systemd-run --user` or
   by cron run under your own systemd and are not touched.
