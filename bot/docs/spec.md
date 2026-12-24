@@ -135,8 +135,7 @@ An agent's id is its path from root (`main`, `main/agents/research`); it
 keys journals, delivery records and the user's comment field. Root has
 control directories but no loop, inbox, journal or owner.
 
-- **Startup.** Require root. Refuse startup if the legacy `pool.json`
-  remains in `/var/lib/agent`. Resolve the provider user, start root's
+- **Startup.** Require root. Resolve the provider user, start root's
   helper, create `/home/.inbox` (0711), then poll about once a second.
   Each poll reads the agent users from the passwd file, finishes any
   deletion in progress and walks the tree.

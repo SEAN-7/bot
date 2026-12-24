@@ -103,11 +103,6 @@ type daemon struct {
 
 func Run(ctx context.Context, cfg Config) error {
 	syscall.Umask(0o022)
-	if _, err := os.Lstat(filepath.Join(cfg.Lib, "pool.json")); err == nil {
-		return errors.New("legacy pool.json: complete the upgrade with v0.9.0 first")
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
 	d := &daemon{cfg: cfg, agents: map[string]*agent{}, heldBack: map[string]string{}, admitErrs: map[string]string{}, reclaimErrs: map[string]string{}, stop: ctx}
 	settings, err := layout.LoadSettings(cfg.SettingsFile())
 	if err != nil {

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,17 +95,5 @@ func TestCleanNameRejectsPasswdSeparators(t *testing.T) {
 	}
 	if !cleanName("research-phase2") {
 		t.Error("plain name rejected")
-	}
-}
-
-func TestLegacyPoolBlocksStartup(t *testing.T) {
-	h := newHarness(t)
-	if err := os.WriteFile(filepath.Join(h.cfg.Lib, "pool.json"), []byte("[]"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := Run(ctx, h.cfg); err == nil || !strings.Contains(err.Error(), "v0.9.0") {
-		t.Fatalf("legacy pool: %v", err)
 	}
 }
