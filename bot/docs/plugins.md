@@ -122,6 +122,5 @@ publishes them as `plugin-<name>-linux-<arch>`:
   `OPENAI_API_KEY` and `OPENAI_MODELS`.
 - **openai-compatible**: Chat Completions with function calling, for
   OpenAI, vLLM, Ollama, OpenRouter, llama.cpp and others.
-- **replay**: scripted replies, for tests.
 
 What each does is in [the spec](spec.md), "Plugins".

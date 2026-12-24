@@ -386,7 +386,7 @@ cannot decode, is always replaced then.
   not sent. `fast` on Claude Opus 5 adds the beta header it needs. A
   `flex_unavailable` error is retried at flex, and its message says that flex
   has no spare capacity and where the tier is set.
-- **replay**: scripted replies for tests. `REPLAY_SCRIPT` (JSONL responses
+- **replay**: scripted replies for tests, not released. `REPLAY_SCRIPT` (JSONL responses
   after a header describing models) and optional `REPLAY_LOG`.
 
 ## The binary

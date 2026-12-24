@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 GOTOOLCHAIN=$(sed -n 's/^toolchain //p' go.mod)
 export GOTOOLCHAIN
 
-PLUGINS="anthropic openai-compatible openai replay"
+PLUGINS="anthropic openai-compatible openai"
 ARCHES="amd64 arm64"
 LDFLAGS="-buildid= -X github.com/SEAN-7/bot/internal/version.Version=$VERSION"
 
