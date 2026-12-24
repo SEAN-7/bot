@@ -91,33 +91,30 @@ reach your provider's endpoint.
 
 ## Move to another machine
 
-One file holds everything your agents have: their homes, inboxes, journals and
-crontabs. Make it with the first command, copy it to a machine without agents,
-and run the second there. Your agents keep working while the file is made, and
-pause only for a moment at its end.
+On the old machine, put everything your agents have into one file: their homes,
+inboxes, journals and crontabs.
 
 ```bash
-sudo agent export | gzip > my-bot.tar.gz
+sudo tar -czf my-bot.tar.gz /home/agent-* /home/.inbox /var/log/agent /var/spool/cron/crontabs
 ```
+
+[Install](#install) a new bot on the other machine, copy the file there, and
+unpack it as the new bot's own user, `agent-1`:
 
 ```bash
-curl -fsSL https://github.com/SEAN-7/bot/raw/main/bot/install.sh -o install.sh
-sudo sh install.sh --from my-bot.tar.gz
+sudo -u agent-1 tar -xzC /home/agent-1 --one-top-level=old <my-bot.tar.gz
 ```
 
-The installer reads the whole file first and stops if it is cut short, altered,
-or made by a newer version. Then it asks for a provider, a key and a model, which
-all the agents in the file get. `sudo agent import my-bot.tar.gz` only checks a
-file. `--from` follows `--offline .` if you use both.
+Then tell the bot, which moves in by itself:
+
+```bash
+bot "You have moved to this machine. Everything you and your subagents had is in ~/old. Carry on from there: put your files, subagents and scheduled jobs back in place."
+```
 
 - **Keep the file private.** It has every message and file, and any password or
-  key the agents saved, such as the SSH keys they made.
-- **Stop the old machine's agents** with `sudo systemctl disable --now agent` and
-  end their own background jobs, or both copies do the scheduled work.
-- **It leaves out what is yours**: provider keys, `settings.json`, `LAWS.md` and
-  `OWNER.md` in `/etc/agent`. Copy those yourself if you want them.
-- Programs installed outside the agents' homes don't come, and neither do running
-  processes. The agents get a message that says so.
-- A file is only as safe as the machine it comes from. The installer keeps what
-  is in it inside the agents' own unprivileged users, but the agents will run
-  their scripts and act on their notes.
+  key the agents saved.
+- **Stop the old machine's agents** with `sudo systemctl disable --now agent`, and
+  their scheduled jobs, or both copies do the work. A database that is written
+  while the file is made may be copied half-way, so stop them first if they keep one.
+- It leaves out what is yours in `/etc/agent`, such as provider keys, and programs
+  installed outside the agents' homes.

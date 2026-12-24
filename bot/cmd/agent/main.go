@@ -86,9 +86,9 @@ func run(args []string, e env) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	switch args[0] {
-	case "daemon", "export", "import":
+	case "daemon":
 		if !e.root() {
-			return fmt.Errorf("%s must run as root", args[0])
+			return errors.New("daemon must run as root")
 		}
 		self, err := os.Executable()
 		if err != nil {
@@ -96,30 +96,6 @@ func run(args []string, e env) error {
 		}
 		cfg := daemon.DefaultConfig(self)
 		cfg.Layout = e.l
-		if args[0] == "export" {
-			if info, err := os.Stdout.Stat(); len(args) != 1 || err == nil && info.Mode()&os.ModeCharDevice != 0 {
-				return errors.New("usage: agent export | gzip > FILE")
-			}
-			return cfg.Export(ctx, e.out)
-		}
-		var file *os.File
-		if args[0] == "import" {
-			if len(args) != 2 && len(args) != 4 {
-				return errors.New("usage: agent import FILE [PROVIDER MODEL]")
-			}
-			if file, err = os.Open(args[1]); err != nil {
-				return err
-			}
-			defer file.Close()
-			if len(args) == 2 {
-				text, err := cfg.CheckExport(file)
-				if err == nil {
-					fmt.Fprintln(e.out, text)
-				}
-				return err
-			}
-		}
-		// The daemon must not run while agents are being put in place.
 		lock, err := os.Open(e.l.Credentials())
 		if err != nil {
 			return err
@@ -128,18 +104,7 @@ func run(args []string, e env) error {
 		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 			return fmt.Errorf("stop agent first: %w", err)
 		}
-		if args[0] == "daemon" {
-			return daemon.Run(ctx, cfg)
-		}
-		config := plugin.Config{Provider: args[2], Model: args[3]}
-		providers, err := plugin.LoadProviders(e.l.ProvidersCache())
-		if err != nil {
-			return err
-		}
-		if _, err := plugin.Validate(config, providers); err != nil {
-			return err
-		}
-		return cfg.Import(file, config)
+		return daemon.Run(ctx, cfg)
 	case "provider":
 		if len(args) != 4 || args[1] != "install" {
 			return errors.New("usage: agent provider install NAME FILE")

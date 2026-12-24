@@ -74,16 +74,11 @@ supported_upgrade() {
 
 main() {
 	offline=
-	from=
 	repo="https://github.com/$REPO.git"
 	if [ "${1:-}" = --offline ] && [ "$#" -ge 2 ]; then
 		offline=$(CDPATH= cd "$2" && pwd -P)
 		repo="$offline/source.bundle"
 		export GIT_ALLOW_PROTOCOL=file
-		shift 2
-	fi
-	if [ "${1:-}" = --from ] && [ "$#" -ge 2 ]; then
-		from=$2
 		shift 2
 	fi
 	if [ "$#" != 0 ]; then
@@ -119,10 +114,6 @@ main() {
 	upgrade=no
 	if [ -e /var/lib/agent/version ] || [ -e /etc/agent/agents/main ]; then upgrade=yes; fi
 
-	if [ -n "$from" ]; then
-		[ "$upgrade" = no ] || die "this machine already has a bot; --from needs one without"
-		[ -r "$from" ] || die "cannot read $from"
-	fi
 	if [ "$upgrade" = no ]; then
 		for path in /home/agent-[0-9]* /home/.inbox/agent-[0-9]*; do
 			[ ! -d "$path" ] || die "existing agent state at $path; move it away first"
@@ -176,12 +167,6 @@ main() {
 	eval "want=\$SHA_agent_linux_$ARCH"
 	got=$(sha256sum "$tmp/agent" | cut -d' ' -f1)
 	[ "$got" = "$want" ] || die "checksum mismatch for agent-linux-$ARCH: got $got, want $want"
-
-	if [ -n "$from" ]; then
-		chmod 700 "$tmp/agent"
-		say "Checking $from"
-		"$tmp/agent" import "$from" || die "nothing was installed"
-	fi
 
 	install -d -m 755 -o root -g root /var/lib/agent
 	stage=$(mktemp -d /var/lib/agent/.source.XXXXXX)
@@ -250,9 +235,6 @@ main() {
 			grep -qF "\"id\": \"$model\"" /var/lib/agent/providers.json && break
 			say "Unknown model: $model"
 		done
-		if [ -n "$from" ]; then
-			/usr/local/bin/agent import "$from" "$provider" "$model" || die "your bot was not started"
-		fi
 	fi
 
 	cat >/etc/systemd/system/agent.service <<'UNIT'
@@ -300,9 +282,6 @@ UNIT
 
 	if [ "$upgrade" = yes ]; then
 		say "Upgraded to v$VERSION and started."
-	elif [ -n "$from" ]; then
-		say "Installed v$VERSION with your bot's files. Say hello: bot \"Hello. What do you remember?\""
-		say "  The old one was not stopped. Stop it, or both will do the scheduled work."
 	else
 		# The main agent is a control directory holding its config.json, which
 		# the daemon admits within a second.

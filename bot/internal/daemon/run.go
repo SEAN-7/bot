@@ -327,11 +327,6 @@ func commandWait(raw json.RawMessage, def, limit time.Duration) time.Duration {
 // now so that current group memberships apply, then kills whatever it left
 // running and returns those processes' names.
 func (a *agent) command(ctx context.Context, command string, wait time.Duration) (shell.Result, []string, error) {
-	release, err := a.d.cfg.hold(syscall.LOCK_SH) // waits while an export pauses the agents
-	if err != nil {
-		return shell.Result{}, nil, err
-	}
-	defer release()
 	cred, err := a.cred()
 	if err != nil {
 		return shell.Result{}, nil, fmt.Errorf("look up user %s: %w", a.userName(), err)

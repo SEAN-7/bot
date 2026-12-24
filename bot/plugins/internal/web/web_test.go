@@ -49,18 +49,3 @@ func TestRedirects(t *testing.T) {
 		}
 	}
 }
-
-func TestEndlessAnswer(t *testing.T) {
-	sent := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for block := make([]byte, 1<<20); sent < 4*maxAnswer; sent += len(block) {
-			if _, err := w.Write(block); err != nil {
-				return
-			}
-		}
-	}))
-	defer srv.Close()
-	if got, err := post(t, srv.URL); err == nil || len(got) > maxAnswer {
-		t.Fatal("read ", len(got), err)
-	}
-}

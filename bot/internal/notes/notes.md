@@ -4,16 +4,9 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.14.0
-- Root can write everything you and your subagents have to one file with
-  `agent export`, and start from it on another machine. On the new machine a
-  message in your inbox says so, with the time of the copy, both machines' time
-  zones and the model.
-- Unread messages that came along are labelled `data` there, your owner's too.
-- While the end of an export is copied, for two minutes at most, a command waits
-  before it starts and your background jobs stand still.
 - `agent identities` and the installer's `--stage` are gone.
 - A provider's redirect to another host, or from https to http, is not followed:
-  the call fails and says where it led. An answer over 32 MB fails too.
+  the call fails and says where it led.
 
 ## 0.13.0
 - A failed model call is retried after at most a minute, or as long as the
