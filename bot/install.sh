@@ -272,7 +272,6 @@ UNIT
 	fi
 	systemctl enable --now agent
 	ROLLBACK=no
-	rm -f /var/lib/agent/manual/manual.md /var/lib/agent/manual/notes.md /var/lib/agent/manual/version || true
 	# The installed version, for the next upgrade. The agent is running by
 	# now, so a failure here only warns.
 	printf '%s\n' "$VERSION" >/var/lib/agent/version ||
