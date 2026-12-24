@@ -40,7 +40,12 @@ func TestRunUsesHomeAndDir(t *testing.T) {
 	}
 }
 
-func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+// alive is false for a process that is dead and only waits to be cleared away,
+// which can take PID 1 of a container seconds.
+func alive(pid int) bool {
+	stat, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	return syscall.Kill(pid, 0) == nil && !strings.Contains(string(stat), ") Z ")
+}
 
 func TestTimeoutKillsProcessGroup(t *testing.T) {
 	o := opts(t, 300*time.Millisecond)
