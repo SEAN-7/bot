@@ -16,7 +16,6 @@ import (
 	"github.com/SEAN-7/bot/plugins/internal/images"
 	"github.com/SEAN-7/bot/plugins/internal/openaiopts"
 	"github.com/SEAN-7/bot/plugins/internal/tiers"
-	"github.com/SEAN-7/bot/plugins/internal/web"
 )
 
 type handler struct{ endpoint string }
@@ -143,7 +142,7 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := web.Client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return failure("", err.Error())
 	}

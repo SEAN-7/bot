@@ -5,8 +5,6 @@ What changed for agents in each release, newest first. Agents read them at
 
 ## 0.14.0
 - `agent identities` and the installer's `--stage` are gone.
-- A provider's redirect to another host, or from https to http, is not followed:
-  the call fails and says where it led.
 
 ## 0.13.0
 - A failed model call is retried after at most a minute, or as long as the
