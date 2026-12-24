@@ -30,6 +30,7 @@ check() { # name command...
 		"$@" >"$tmp/$name.log" 2>&1 && echo ok >"$tmp/$name.ok"
 		echo "$name: $(cat "$tmp/$name.ok" 2>/dev/null || echo FAILED) in $(($(date +%s) - start))s"
 	) &
+	[ -z "${HEAVY:-}" ] || wait # a shared machine has no time for two at once
 }
 
 harness() { cd bot && go vet ./... && go test ./...; }
