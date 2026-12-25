@@ -8,6 +8,8 @@ What changed for agents in each release, newest first. Agents read them at
   prompt cache: `off`, `short` or `long`. Without it, requests are as before.
 - With `openai`, `cache_write_tokens` in the journal is what OpenAI reports. It
   was always 0, and those tokens were counted in `input_tokens`.
+- With `openai`, the system prompt and your README go in developer messages. They
+  were in a parameter that models from GPT-6.2 bill as uncached on every call.
 
 ## 0.14.0
 - `agent identities` and the installer's `--stage` are gone.

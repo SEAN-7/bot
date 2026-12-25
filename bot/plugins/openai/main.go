@@ -58,11 +58,13 @@ type turn struct {
 }
 
 func requestBody(r proto.CompleteRequest) ([]byte, error) {
-	var system []string
-	for _, s := range r.System {
-		system = append(system, s.Text)
-	}
 	var input []any
+	// Not the instructions parameter: models from GPT-6.2 never cache it.
+	for _, s := range r.System {
+		if s.Text != "" {
+			input = append(input, object{"role": "developer", "content": s.Text})
+		}
+	}
 	var prev turn
 	var localID string
 	for _, m := range r.Messages {
@@ -103,7 +105,7 @@ func requestBody(r proto.CompleteRequest) ([]byte, error) {
 		tools = append(tools, object{"type": "function", "name": t.Name, "description": t.Description, "parameters": t.InputSchema, "strict": false})
 	}
 	body := object{"model": r.Model, "store": false, "include": []string{"reasoning.encrypted_content"},
-		"instructions": strings.Join(system, "\n\n"), "input": input, "tools": tools, "parallel_tool_calls": false}
+		"input": input, "tools": tools, "parallel_tool_calls": false}
 	for k, v := range r.Options {
 		switch k {
 		case "reasoning_effort":

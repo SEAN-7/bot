@@ -30,7 +30,7 @@ func TestStatelessToolRoundTrip(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer test-key" || body["store"] != false || body["parallel_tool_calls"] != false || body["previous_response_id"] != nil || body["instructions"] != "system\n\nREADME" || body["max_output_tokens"] != float64(500) || body["reasoning"].(object)["effort"] != "low" || body["include"].([]any)[0] != "reasoning.encrypted_content" {
+		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer test-key" || body["store"] != false || body["parallel_tool_calls"] != false || body["previous_response_id"] != nil || body["instructions"] != nil || body["max_output_tokens"] != float64(500) || body["reasoning"].(object)["effort"] != "low" || body["include"].([]any)[0] != "reasoning.encrypted_content" {
 			t.Errorf("request: %v", body)
 		}
 		tool := body["tools"].([]any)[0].(object)
@@ -38,6 +38,10 @@ func TestStatelessToolRoundTrip(t *testing.T) {
 			t.Errorf("tool %v", tool)
 		}
 		input := body["input"].([]any)
+		if !reflect.DeepEqual(input[:2], []any{object{"role": "developer", "content": "system"}, object{"role": "developer", "content": "README"}}) {
+			t.Errorf("system: %v", input)
+		}
+		input = input[2:]
 		if len(input) == 1 {
 			fmt.Fprintf(w, `{"status":"completed","output":%s,"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1200,"cache_write_tokens":700},"output_tokens":90}}`, items)
 			return
@@ -51,7 +55,7 @@ func TestStatelessToolRoundTrip(t *testing.T) {
 	}))
 	defer srv.Close()
 	h := handler{srv.URL}
-	req := proto.CompleteRequest{Model: "a", System: []proto.Segment{{Text: "system"}, {Text: "README"}}, Tools: []proto.Tool{proto.ShTool()}, Messages: []proto.Message{{Role: "user", Content: "where?"}}, Options: object{"reasoning_effort": "low", "max_output_tokens": 500}}
+	req := proto.CompleteRequest{Model: "a", System: []proto.Segment{{Text: "system"}, {Text: ""}, {Text: "README"}}, Tools: []proto.Tool{proto.ShTool()}, Messages: []proto.Message{{Role: "user", Content: "where?"}}, Options: object{"reasoning_effort": "low", "max_output_tokens": 500}}
 	a := h.Complete(t.Context(), req)
 	if a.Error != nil {
 		t.Fatal(a.Error)

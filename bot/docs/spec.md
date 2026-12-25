@@ -361,7 +361,9 @@ cannot decode, is always replaced then.
   text gives the lifetimes, the read and write multipliers and each
   model's minimum cacheable prompt, from the current documentation.
 - **openai**: [Responses](https://developers.openai.com/api/docs/guides/reasoning)
-  with `store: false`. System segments become instructions. The plugin
+  with `store: false`. Each system segment is a `developer`
+  message at the start of the input, because models from GPT-6.2 never cache the
+  `instructions` parameter. The plugin
   replays all output items in order through `opaque`, including encrypted
   reasoning, and pairs each shell result with the provider’s function
   call ID. Tokens read from and written to the cache are subtracted from input
