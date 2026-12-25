@@ -508,6 +508,37 @@ func TestCacheMarkersCappedWithManySystemBlocks(t *testing.T) {
 	}
 }
 
+func TestCache(t *testing.T) {
+	for _, tc := range []struct {
+		option, ttl any
+		markers     int
+	}{{nil, nil, 2}, {"off", nil, 0}, {"short", nil, 2}, {"long", "1h", 2}} {
+		api := &fakeAPI{status: 200, body: okBody}
+		options := map[string]any{}
+		if tc.option != nil {
+			options["cache"] = tc.option
+		}
+		r := complete(t, newHandler(api.serve(t)), proto.CompleteRequest{Options: options, System: []proto.Segment{{Text: "one"}}, Messages: []proto.Message{{Role: "user", Content: "go"}}})
+		if r.Error != nil {
+			t.Fatal(r.Error.Message)
+		}
+		body := api.requests[0].body
+		if n := countCacheControl(body); n != tc.markers {
+			t.Errorf("%v: %d markers", tc.option, n)
+		}
+		for _, block := range []any{body["system"].([]any)[0], blocks(t, body["messages"].([]any)[0])[0]} {
+			if cc, ok := block.(map[string]any)["cache_control"].(map[string]any); ok && cc["ttl"] != tc.ttl {
+				t.Errorf("%v: %v", tc.option, cc)
+			}
+		}
+	}
+	for _, bad := range []any{"1h", 1.0, nil, []any{}} {
+		if _, err := buildRequest(proto.CompleteRequest{Options: map[string]any{"cache": bad}}); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}
+
 // The sh call's wait argument passes through unchanged in both directions,
 // and a call without one stays unchanged.
 func TestWaitArgument(t *testing.T) {

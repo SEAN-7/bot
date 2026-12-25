@@ -29,11 +29,12 @@ func (handler) Describe() proto.DescribeResponse {
 		"reasoning_effort":  {Description: "Reasoning effort. Supported levels depend on the model.", Values: []any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
 		"max_output_tokens": {Description: "Output token limit including reasoning.", Type: "integer", Min: &minTokens},
 		"service_tier":      tier.Option("Processing tier. Supported tiers depend on the model."),
+		"cache":             {Description: "Prompt cache, sent as prompt_cache_options: off is mode explicit without breakpoints, short is ttl 30m, long is ttl 12h. Not every model takes it.", Values: []any{"off", "short", "long"}},
 	})
 	d := proto.DescribeResponse{Models: models, Settings: []proto.Setting{
 		{Name: "OPENAI_API_KEY", Description: "OpenAI API key", Secret: true},
 		{Name: "OPENAI_MODELS", Description: "Comma-separated Responses model IDs with function calling, optionally id=context_tokens. +images at the end of an entry sends that model JPEG and PNG images, for example gpt-6.2-sol=922000+images"},
-	}, Caching: "OpenAI caches matching prompt prefixes automatically without markers. Minimum length, lifetime and discounts depend on the model. Cached input is counted separately in cache_read_tokens. cache_write_tokens is always zero."}
+	}, Caching: "OpenAI caches matching prompt prefixes automatically without markers. Minimum length, lifetime and discounts depend on the model. Cached input is counted separately in cache_read_tokens. Cache writes are counted separately in cache_write_tokens, which is 0 if OpenAI reports none."}
 	if err == nil {
 		err = tierErr
 	}
@@ -44,6 +45,10 @@ func (handler) Describe() proto.DescribeResponse {
 }
 
 type object = map[string]any
+
+// https://developers.openai.com/api/docs/guides/prompt-caching (2026-12-25):
+// in explicit mode, a request without breakpoints neither reads nor writes.
+var cacheOptions = map[string]object{"off": {"mode": "explicit"}, "short": {"ttl": "30m"}, "long": {"ttl": "12h"}}
 
 // Keep every output item in order, including encrypted reasoning and message
 // phases. The provider's call_id differs from the daemon's local call ID.
@@ -105,6 +110,12 @@ func requestBody(r proto.CompleteRequest) ([]byte, error) {
 			body["reasoning"] = object{"effort": v}
 		case "max_output_tokens", "service_tier":
 			body[k] = v
+		case "cache":
+			name, _ := v.(string)
+			if cacheOptions[name] == nil {
+				return nil, fmt.Errorf("option cache must be off, short or long, got %v", v)
+			}
+			body["prompt_cache_options"] = cacheOptions[name]
 		default:
 			return nil, fmt.Errorf("unknown option %q", k)
 		}
@@ -157,7 +168,8 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 			Input   int `json:"input_tokens"`
 			Output  int `json:"output_tokens"`
 			Details struct {
-				Cached int `json:"cached_tokens"`
+				Cached  int `json:"cached_tokens"`
+				Written int `json:"cache_write_tokens"`
 			} `json:"input_tokens_details"`
 		}
 	}
@@ -190,7 +202,7 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 		return failure("", "invalid OpenAI response")
 	}
 	u := result.Usage
-	usage := proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached), CacheReadTokens: u.Details.Cached, OutputTokens: u.Output, Tier: result.Tier}
+	usage := proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached-u.Details.Written), CacheReadTokens: u.Details.Cached, CacheWriteTokens: u.Details.Written, OutputTokens: u.Output, Tier: result.Tier}
 	if result.Status == "incomplete" {
 		reply := failure(proto.ErrInvalidRequest, "incomplete response: "+result.Incomplete.Reason)
 		reply.Usage = usage

@@ -3,6 +3,12 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.14.1
+- With `anthropic` and `openai`, the option `cache` in `config.json` sets the
+  prompt cache: `off`, `short` or `long`. Without it, requests are as before.
+- With `openai`, `cache_write_tokens` in the journal is what OpenAI reports. It
+  was always 0, and those tokens were counted in `input_tokens`.
+
 ## 0.14.0
 - `agent identities` and the installer's `--stage` are gone.
 

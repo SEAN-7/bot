@@ -256,6 +256,12 @@ retries a call at another tier. Whoever runs the machine can limit the tiers;
 `providers.json` then lists only the allowed ones, and the first of them
 replaces a missing or other value.
 
+**Prompt cache.** With `anthropic` and `openai`, the option `cache` is `off`
+(nothing is read from or written to the cache), `short` (5 minutes with
+`anthropic`, 30 with `openai`) or `long` (1 hour and 12 hours). Without it none
+is sent to `openai`, and `anthropic` uses `short`. OpenAI's models before
+GPT-5.6 have no such setting.
+
 ## Laws
 
 Whoever runs the machine may write laws for every agent on it, at every level,

@@ -39,7 +39,7 @@ func TestStatelessToolRoundTrip(t *testing.T) {
 		}
 		input := body["input"].([]any)
 		if len(input) == 1 {
-			fmt.Fprintf(w, `{"status":"completed","output":%s,"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1200},"output_tokens":90}}`, items)
+			fmt.Fprintf(w, `{"status":"completed","output":%s,"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1200,"cache_write_tokens":700},"output_tokens":90}}`, items)
 			return
 		}
 		var want []any
@@ -56,7 +56,7 @@ func TestStatelessToolRoundTrip(t *testing.T) {
 	if a.Error != nil {
 		t.Fatal(a.Error)
 	}
-	if a.Text != "Checking" || a.Command == nil || *a.Command != "pwd" || string(a.Wait) != "7" || a.Usage != (proto.Usage{InputTokens: 800, CacheReadTokens: 1200, OutputTokens: 90}) {
+	if a.Text != "Checking" || a.Command == nil || *a.Command != "pwd" || string(a.Wait) != "7" || a.Usage != (proto.Usage{InputTokens: 100, CacheReadTokens: 1200, CacheWriteTokens: 700, OutputTokens: 90}) {
 		t.Fatalf("reply %+v", a)
 	}
 	req.Messages = append(req.Messages, proto.Message{Role: "assistant", CallID: "call-1", Opaque: a.Opaque}, proto.Message{Role: "tool", CallID: "call-1", Content: "/home/test"}, proto.Message{Role: "user", Content: "more"})
@@ -122,6 +122,25 @@ func TestImages(t *testing.T) {
 	json.Unmarshal(raw, &body)
 	if want := `[{"content":"look","role":"user"},{"content":[{"text":"inbox/a.png:","type":"input_text"},{"detail":"high","image_url":"data:image/png;base64,` + png + `","type":"input_image"}],"role":"user"}]`; string(body.Input) != want {
 		t.Fatalf("input %s", body.Input)
+	}
+}
+
+func TestCache(t *testing.T) {
+	for option, want := range map[any]any{nil: nil, "off": object{"mode": "explicit"}, "short": object{"ttl": "30m"}, "long": object{"ttl": "12h"}} {
+		options := object{}
+		if option != nil {
+			options["cache"] = option
+		}
+		raw, err := requestBody(proto.CompleteRequest{Options: options})
+		var body object
+		if json.Unmarshal(raw, &body); err != nil || !reflect.DeepEqual(body["prompt_cache_options"], want) {
+			t.Errorf("%v: %v %v", option, body, err)
+		}
+	}
+	for _, bad := range []any{"12h", 1.0, nil, []any{}} {
+		if _, err := requestBody(proto.CompleteRequest{Options: object{"cache": bad}}); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
 	}
 }
 

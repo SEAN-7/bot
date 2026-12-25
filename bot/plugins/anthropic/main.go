@@ -51,6 +51,7 @@
 //     cost 1.25x input (5-minute lifetime); reads 0.1x, except 0.05x on
 //     Opus 5.5 and Sonnet 5.5 and 0.025x on Fable 5.1. A read refreshes the
 //     lifetime, which counts from the start of the request.
+//   - Checked 2026-12-25: writes with the 1-hour lifetime cost 2x input.
 //
 // Thinking and effort (https://platform.claude.com/docs/en/build-with-claude/effort.md,
 // https://platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting.md,
@@ -189,7 +190,7 @@ func main() {
 
 // caching is the describe text for agents: what is cached between calls,
 // for how long and at what cost, from the prompt-caching notes above.
-const caching = "Prompt caching: this plugin puts a cache marker (cache_control ephemeral, 5-minute lifetime) on each system segment (the system prompt with your owner's instructions, then README.md) and on the last block of the latest message, so each call reads the previous call's context from the cache and writes only what is new. A marker caches everything before it: a changed README.md rewrites README.md and everything after it, and a changed system prompt rewrites everything. A read renews the lifetime, which counts from the start of the call that wrote or read the entry, so after a command that runs longer than five minutes the next call writes the whole context again. Cache writes cost 1.25x the input price; reads cost 0.1x, except 0.05x on claude-opus-5-5, claude-sonnet-5-6 and claude-sonnet-5-5 and 0.025x on claude-fable-5-1. A prompt shorter than the model's minimum is not cached: 512 tokens on claude-fable-5-1, claude-opus-5-5, claude-opus-5, claude-sonnet-5-6, claude-sonnet-5-5, claude-fable-5 and claude-haiku-5-5; 1024 on claude-opus-4-8, claude-sonnet-5 and claude-sonnet-4-6; 2048 on claude-opus-4-7; 4096 on claude-opus-4-6. Each call's cache_read_tokens and cache_write_tokens are in your journal."
+const caching = "Prompt caching: this plugin puts a cache marker (cache_control ephemeral, 5-minute lifetime) on each system segment (the system prompt with your owner's instructions, then README.md) and on the last block of the latest message, so each call reads the previous call's context from the cache and writes only what is new. A marker caches everything before it: a changed README.md rewrites README.md and everything after it, and a changed system prompt rewrites everything. A read renews the lifetime, which counts from the start of the call that wrote or read the entry, so after a command that runs longer than five minutes the next call writes the whole context again. Cache writes cost 1.25x the input price; reads cost 0.1x, except 0.05x on claude-opus-5-5, claude-sonnet-5-6 and claude-sonnet-5-5 and 0.025x on claude-fable-5-1. A prompt shorter than the model's minimum is not cached: 512 tokens on claude-fable-5-1, claude-opus-5-5, claude-opus-5, claude-sonnet-5-6, claude-sonnet-5-5, claude-fable-5 and claude-haiku-5-5; 1024 on claude-opus-4-8, claude-sonnet-5 and claude-sonnet-4-6; 2048 on claude-opus-4-7; 4096 on claude-opus-4-6. The cache option changes this: off sends no markers, so nothing is read or written; long gives a one-hour lifetime, and writes cost 2x. Each call's cache_read_tokens and cache_write_tokens are in your journal."
 
 func (h handler) speed() (tiers.Policy, error) {
 	return tiers.New("speed", "SPEEDS", h.speeds, "standard", "fast")
@@ -219,6 +220,10 @@ func (h handler) Describe() proto.DescribeResponse {
 				Description: "Effort level, sent as output_config.effort (default " + m.defaultEffort + ")",
 				Values:      anyList(m.efforts),
 			},
+			"cache": {
+				Description: "Prompt cache: off sends no cache markers, short is the 5-minute lifetime, long the 1-hour one (default short)",
+				Values:      []any{"off", "short", "long"},
+			},
 			"speed": speed.Option("Inference speed, sent as speed (default standard). Not every model has fast."),
 		}
 		if m.thinking != nil {
@@ -244,9 +249,8 @@ func anyList(s []string) []any {
 
 type cacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl,omitempty"`
 }
-
-var ephemeral = &cacheControl{Type: "ephemeral"}
 
 type textBlock struct {
 	Type         string        `json:"type"`
@@ -431,8 +435,19 @@ func buildRequest(req proto.CompleteRequest) (apiRequest, error) {
 	} else {
 		out.MaxTokens = 64000
 	}
+	marker := &cacheControl{Type: "ephemeral"}
 	for name, v := range req.Options {
 		switch name {
+		case "cache":
+			switch v {
+			case "off":
+				marker = nil
+			case "short":
+			case "long":
+				marker.TTL = "1h"
+			default:
+				return out, fmt.Errorf("option cache must be off, short or long, got %v", v)
+			}
 		case "max_tokens":
 			n, ok := v.(float64)
 			if !ok || n != float64(int(n)) || n < 1 {
@@ -470,7 +485,7 @@ func buildRequest(req proto.CompleteRequest) (apiRequest, error) {
 	// message keeps the last breakpoint, so at most the last three sections
 	// are marked.
 	for i := max(0, len(out.System)-(maxCacheBreakpoints-1)); i < len(out.System); i++ {
-		out.System[i].CacheControl = ephemeral
+		out.System[i].CacheControl = marker
 	}
 
 	for _, t := range req.Tools {
@@ -481,8 +496,8 @@ func buildRequest(req proto.CompleteRequest) (apiRequest, error) {
 	if err != nil {
 		return out, err
 	}
-	if n := len(msgs); n > 0 {
-		markLastCacheable(msgs[n-1].Content)
+	if n := len(msgs); n > 0 && marker != nil {
+		markLastCacheable(msgs[n-1].Content, marker)
 	}
 	out.Messages = msgs
 	return out, nil
@@ -558,7 +573,7 @@ func firstToolUseID(blocks []json.RawMessage) string {
 
 // markLastCacheable puts a cache breakpoint on the last block that may carry
 // one: not a thinking block and not an empty text block.
-func markLastCacheable(blocks []json.RawMessage) {
+func markLastCacheable(blocks []json.RawMessage, marker *cacheControl) {
 	for i := len(blocks) - 1; i >= 0; i-- {
 		var obj map[string]json.RawMessage
 		if err := json.Unmarshal(blocks[i], &obj); err != nil {
@@ -574,7 +589,7 @@ func markLastCacheable(blocks []json.RawMessage) {
 				continue
 			}
 		}
-		obj["cache_control"] = mustJSON(ephemeral)
+		obj["cache_control"] = mustJSON(marker)
 		blocks[i] = mustJSON(obj)
 		return
 	}

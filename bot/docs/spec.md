@@ -358,13 +358,14 @@ cannot decode, is always replaced then.
   file, so the request still goes through. HTTP 413 is `context_overflow`
   and a 400 that is not an overflow is `invalid_request`. Exposes the models' reasoning settings as
   options, taken from the current Anthropic documentation. Its `caching`
-  text gives the 5-minute lifetime, the read and write multipliers and each
+  text gives the lifetimes, the read and write multipliers and each
   model's minimum cacheable prompt, from the current documentation.
 - **openai**: [Responses](https://developers.openai.com/api/docs/guides/reasoning)
   with `store: false`. System segments become instructions. The plugin
   replays all output items in order through `opaque`, including encrypted
   reasoning, and pairs each shell result with the provider’s function
-  call ID. Cached tokens are subtracted from input and counted separately.
+  call ID. Tokens read from and written to the cache are subtracted from input
+  and counted separately.
   An `OPENAI_MODELS` entry ending in `+images` declares JPEG, PNG and WebP; each
   image follows its message's text, behind a label naming its file, with
   `detail: high`, which fits a photo in about 3,000 tokens on current models.
@@ -386,6 +387,10 @@ cannot decode, is always replaced then.
   not sent. `fast` on Claude Opus 5 adds the beta header it needs. A
   `flex_unavailable` error is retried at flex, and its message says that flex
   has no spare capacity and where the tier is set.
+- **Prompt cache.** `cache` (`anthropic`, `openai`) is `off`, `short` or `long`.
+  `anthropic` leaves out its markers, or gives them the 5-minute or the 1-hour
+  lifetime. `openai` sends `prompt_cache_options`: mode `explicit` without
+  breakpoints, which OpenAI documents as no caching, or `ttl` `30m` or `12h`.
 - **replay**: scripted replies for tests, not released. `REPLAY_SCRIPT` (JSONL responses
   after a header describing models) and optional `REPLAY_LOG`.
 
