@@ -105,6 +105,45 @@ func TestEmptyReply(t *testing.T) {
 	}
 }
 
+// Nothing of an answer that was cut off is used, and the agent is told in place
+// of the same request again. A model that is always cut off ends its run.
+func TestCutOffAnswer(t *testing.T) {
+	cut, cmd := `{"error":"cut off","error_kind":"cut_off","usage":{"output_tokens":7}}`, step("echo ran", 100)
+	for name, tc := range map[string]struct {
+		steps          []string
+		requests, told int
+		end            string
+	}{
+		"then smaller steps":      {[]string{cmd, cut, cmd, reply("hi")}, 4, 1, "done"},
+		"three times, then again": {[]string{cut, cut, cut, cmd, cut, reply("hi")}, 6, 4, "done"},
+		"always":                  {[]string{cut, cut, cut, cut, reply("unasked")}, 4, 3, "invalid"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, tc.steps...)
+			h.start()
+			h.drop(h.mainHome, "go.md", "go")
+			records := h.waitEnds(h.mainID, 1)
+			reqs, told, noted := h.requests(), 0, 0
+			for _, m := range reqs[len(reqs)-1].Messages {
+				if m.Role == "user" && m.Content == MsgCutOff {
+					told++
+				}
+			}
+			for _, r := range records {
+				if r["type"] == "note" && r["text"] == MsgCutOff {
+					noted++
+				}
+			}
+			if end := lastEnd(records); end != tc.end || len(reqs) != tc.requests || told != tc.told || noted != told {
+				t.Fatalf("end %s after %d requests, told %d, noted %d", end, len(reqs), told, noted)
+			}
+			if tc.end == "invalid" && !strings.Contains(h.logs.String(), "not starting: cut off") {
+				t.Fatalf("ended without a word:\n%s", h.logs)
+			}
+		})
+	}
+}
+
 func TestOutputClipping(t *testing.T) {
 	h := newHarness(t, step("head -c 40000 /dev/zero | tr '\\0' a", 100), done())
 	h.start()

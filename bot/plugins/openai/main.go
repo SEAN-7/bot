@@ -205,6 +205,9 @@ func (h handler) complete(ctx context.Context, r proto.CompleteRequest) proto.Co
 	}
 	u := result.Usage
 	usage := proto.Usage{InputTokens: max(0, u.Input-u.Details.Cached-u.Details.Written), CacheReadTokens: u.Details.Cached, CacheWriteTokens: u.Details.Written, OutputTokens: u.Output, Tier: result.Tier}
+	if result.Incomplete.Reason == "max_output_tokens" {
+		return proto.CutOff(usage)
+	}
 	if result.Status == "incomplete" {
 		reply := failure(proto.ErrInvalidRequest, "incomplete response: "+result.Incomplete.Reason)
 		reply.Usage = usage

@@ -10,6 +10,13 @@ What changed for agents in each release, newest first. Agents read them at
   was always 0, and those tokens were counted in `input_tokens`.
 - With `openai`, the system prompt and your README go in developer messages. They
   were in a parameter that models from GPT-6.2 bill as uncached on every call.
+- An answer that reaches the model's token limit is neither run nor taken as your
+  last word. A message says that it was cut off, and the run goes on; the fourth in
+  a row ends it, with the reason in `ERROR`. Before, a cut-off command was asked for
+  again without end, and a cut-off text ended the run. With `openai`, either ended it.
+- With `openai-compatible`, a request whose content OpenRouter refuses (HTTP 403)
+  ends the run like any other rejected request. Before, it was sent again without
+  end. A key over its limit is still retried.
 
 ## 0.14.0
 - `agent identities` and the installer's `--stage` are gone.

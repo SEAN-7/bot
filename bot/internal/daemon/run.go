@@ -152,11 +152,12 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		return "empty" // the files vanished after the wake-up; nothing to say
 	}
 	messages := []proto.Message{{Role: "user", Content: encodeRecords(records), Images: shown}}
-	retried := false
-	var rejected error // why config.json's settings gave way to the last working ones
+	retried, cuts := false, 0 // cuts: answers cut off in a row
+	var rejected error        // why config.json's settings gave way to the last working ones
 	for n := 1; ; n++ {
 		resp, err := a.complete(ctx, j, cfg, system, messages)
-		if plugin.IsContextOverflow(err) {
+		kind := plugin.Kind(err)
+		if kind == proto.ErrContextOverflow {
 			if n == 1 {
 				a.reportError(fmt.Sprintf(MsgOverflowGuardFmt, err))
 				return "context-guard"
@@ -166,11 +167,17 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 			}
 			return "context"
 		}
-		if plugin.IsWrongTier(err) { // it may have been charged for, so nothing more is tried
+		if kind == proto.ErrCutOff && cuts < 3 {
+			cuts++
+			a.checkJournal(j.Record("note", map[string]any{"text": MsgCutOff}))
+			messages = append(messages, proto.Message{Role: "user", Content: MsgCutOff})
+			continue
+		}
+		if kind == proto.ErrWrongTier || kind == proto.ErrCutOff { // charged for, so nothing more is tried
 			a.reportError(err.Error())
 			return "invalid"
 		}
-		if plugin.IsInvalidRequest(err) {
+		if kind == proto.ErrInvalidRequest {
 			if n == 1 && rejected == nil {
 				if last, model, ok := a.lastWorking(cfg); ok {
 					a.fallBack(j, cfg, last, model, err, &messages[0])
@@ -189,6 +196,7 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 		if err != nil {
 			return a.stopReason(ctx)
 		}
+		cuts = 0
 		callID := fmt.Sprintf("call-%d", n)
 		msg := proto.Message{Role: "assistant", Text: resp.Text, CallID: callID, Opaque: resp.Opaque}
 		if resp.Command != nil && strings.TrimSpace(*resp.Command) != "" {
@@ -259,7 +267,7 @@ func (a *agent) complete(ctx context.Context, j *journal.Writer, cfg plugin.Conf
 			}
 			a.checkJournal(j.Record("provider_error", record))
 		}
-		if err == nil || plugin.IsContextOverflow(err) || plugin.IsInvalidRequest(err) || plugin.IsWrongTier(err) {
+		if err == nil || plugin.Kind(err) != "" {
 			if failures >= a.d.cfg.ErrorAfter {
 				a.clearError()
 			}

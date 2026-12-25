@@ -82,6 +82,9 @@ call, the run may instead go on with the agent's last working settings for the s
 provider.
 `kind: "wrong_tier"` (a tier the machine does not allow served the call, which
 may have been charged for) always ends the run.
+`kind: "cut_off"` (the answer reached its token limit) is for any part of an
+answer, text too: return none of it, with its `usage`. The agent is told and the
+run goes on, but ends at the fourth in a row. Any other kind counts as none.
 
 **Images.** The harness shows the model any inbox file whose detected
 media type is in the model's `image_types`, bytes unchanged, and checks

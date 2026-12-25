@@ -103,13 +103,13 @@ const (
 	anthropicVersion    = "2023-06-01"
 	defaultBaseURL      = "https://api.anthropic.com"
 	maxCacheBreakpoints = 4
+	contextTokens       = 1000000 // this and the next two for every model below
+	maxTokens           = 128000
+	defaultMaxTokens    = 64000
 )
 
 type modelSpec struct {
 	id              string
-	contextTokens   int
-	maxOutput       int
-	defaultMax      int
 	efforts         []string
 	defaultEffort   string
 	thinking        []string // accepted thinking.type values; nil when not configurable
@@ -150,27 +150,18 @@ func imageNote(img proto.Image) string {
 }
 
 var models = []modelSpec{
-	{id: "claude-opus-5-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "medium"},
-	{id: "claude-fable-5-1", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high"},
-	{id: "claude-sonnet-5-6", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "medium"},
-	{id: "claude-sonnet-5-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high", thinking: []string{"adaptive", "between_tools"}, thinkingDefault: "adaptive"},
-	{id: "claude-haiku-5-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "medium", thinking: disableable, thinkingDefault: "adaptive"},
-	{id: "claude-fable-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high"},
-	{id: "claude-opus-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "adaptive"},
-	{id: "claude-sonnet-5", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "adaptive"},
-	{id: "claude-opus-4-8", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
-	{id: "claude-opus-4-7", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
-	{id: "claude-opus-4-6", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: noXhigh, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
-	{id: "claude-sonnet-4-6", contextTokens: 1000000, maxOutput: 128000, defaultMax: 64000, efforts: noXhigh, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
-}
-
-func findModel(id string) (modelSpec, bool) {
-	for _, m := range models {
-		if m.id == id {
-			return m, true
-		}
-	}
-	return modelSpec{}, false
+	{id: "claude-opus-5-5", efforts: allEfforts, defaultEffort: "medium"},
+	{id: "claude-fable-5-1", efforts: allEfforts, defaultEffort: "high"},
+	{id: "claude-sonnet-5-6", efforts: allEfforts, defaultEffort: "medium"},
+	{id: "claude-sonnet-5-5", efforts: allEfforts, defaultEffort: "high", thinking: []string{"adaptive", "between_tools"}, thinkingDefault: "adaptive"},
+	{id: "claude-haiku-5-5", efforts: allEfforts, defaultEffort: "medium", thinking: disableable, thinkingDefault: "adaptive"},
+	{id: "claude-fable-5", efforts: allEfforts, defaultEffort: "high"},
+	{id: "claude-opus-5", efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "adaptive"},
+	{id: "claude-sonnet-5", efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "adaptive"},
+	{id: "claude-opus-4-8", efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
+	{id: "claude-opus-4-7", efforts: allEfforts, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
+	{id: "claude-opus-4-6", efforts: noXhigh, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
+	{id: "claude-sonnet-4-6", efforts: noXhigh, defaultEffort: "high", thinking: disableable, thinkingDefault: "disabled"},
 }
 
 type handler struct {
@@ -185,6 +176,7 @@ func main() {
 		apiKey:  os.Getenv("ANTHROPIC_API_KEY"),
 		baseURL: os.Getenv("ANTHROPIC_BASE_URL"),
 		speeds:  os.Getenv("SPEEDS"),
+		client:  http.DefaultClient,
 	})
 }
 
@@ -210,10 +202,10 @@ func (h handler) Describe() proto.DescribeResponse {
 		return resp
 	}
 	for _, m := range models {
-		one, maxOut := 1, m.maxOutput
+		one, maxOut := 1, maxTokens
 		opts := map[string]proto.Option{
 			"max_tokens": {
-				Description: fmt.Sprintf("Maximum output tokens, thinking included (default %d)", m.defaultMax),
+				Description: fmt.Sprintf("Maximum output tokens, thinking included (default %d)", defaultMaxTokens),
 				Type:        "integer", Min: &one, Max: &maxOut,
 			},
 			"effort": {
@@ -232,7 +224,7 @@ func (h handler) Describe() proto.DescribeResponse {
 				Values:      anyList(m.thinking),
 			}
 		}
-		resp.Models = append(resp.Models, proto.Model{ID: m.id, ContextTokens: m.contextTokens, ImageTypes: imageTypes, Options: opts})
+		resp.Models = append(resp.Models, proto.Model{ID: m.id, ContextTokens: contextTokens, ImageTypes: imageTypes, Options: opts})
 	}
 	return resp
 }
@@ -322,8 +314,9 @@ type contentBlock struct {
 }
 
 type apiResponse struct {
-	Content []json.RawMessage `json:"content"`
-	Usage   struct {
+	Content    []json.RawMessage `json:"content"`
+	StopReason string            `json:"stop_reason"`
+	Usage      struct {
 		InputTokens              int    `json:"input_tokens"`
 		OutputTokens             int    `json:"output_tokens"`
 		CacheReadInputTokens     int    `json:"cache_read_input_tokens"`
@@ -380,11 +373,7 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 	if body.Speed != "" && body.Model == "claude-opus-5" {
 		httpReq.Header.Set("anthropic-beta", "fast-mode-2026-02-01")
 	}
-	client := h.client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	httpResp, err := client.Do(httpReq)
+	httpResp, err := h.client.Do(httpReq)
 	if err != nil {
 		return fail("anthropic request failed: %v", err)
 	}
@@ -428,12 +417,8 @@ func clip(s string, n int) string {
 func buildRequest(req proto.CompleteRequest) (apiRequest, error) {
 	out := apiRequest{
 		Model:      req.Model,
+		MaxTokens:  defaultMaxTokens,
 		ToolChoice: &toolChoice{Type: "auto", DisableParallelToolUse: true},
-	}
-	if m, ok := findModel(req.Model); ok {
-		out.MaxTokens = m.defaultMax
-	} else {
-		out.MaxTokens = 64000
 	}
 	marker := &cacheControl{Type: "ephemeral"}
 	for name, v := range req.Options {
@@ -627,6 +612,9 @@ func parseResponse(data []byte) proto.CompleteResponse {
 			CacheWriteTokens: r.Usage.CacheCreationInputTokens,
 			Tier:             r.Usage.Speed,
 		},
+	}
+	if r.StopReason == "max_tokens" {
+		return proto.CutOff(out.Usage)
 	}
 	var texts []string
 	for _, raw := range r.Content {

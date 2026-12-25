@@ -496,6 +496,37 @@ func TestContextOverflowKind(t *testing.T) {
 	}
 }
 
+// Half an answer is neither run nor taken as the last word.
+func TestCutOff(t *testing.T) {
+	for _, message := range []string{
+		`{"role":"assistant","content":null,"tool_calls":[{"id":"c","function":{"name":"sh","arguments":"{\"command\":\"cat > a <<E"}}]}`,
+		`{"role":"assistant","content":null,"tool_calls":[{"id":"c","function":{"name":"sh","arguments":"{\"command\":\"ls\"}"}}]}`,
+		`{"role":"assistant","content":"I will now"}`,
+		`{"role":"assistant","content":null,"reasoning":"Let me"}`,
+	} {
+		r := parseResponse([]byte(`{"choices":[{"finish_reason":"length","message":` + message + `}],"usage":{"completion_tokens":9}}`))
+		if r.Error == nil || r.Error.Kind != proto.ErrCutOff || r.Command != nil || r.Usage.OutputTokens != 9 {
+			t.Errorf("%s: %+v %v", message, r, r.Error)
+		}
+	}
+}
+
+// OpenRouter answers 403 both to a request it will never take and to a key whose
+// limit is spent, which a top-up mends. Only the first ends the run.
+func TestRefusedContent(t *testing.T) {
+	for body, kind := range map[string]string{
+		`{"error":{"code":403,"message":"flagged","metadata":{"reasons":["violence"],"flagged_input":"some words"}}}`:                   proto.ErrInvalidRequest,
+		`{"error":{"code":403,"message":"Request blocked: prompt injection patterns detected","metadata":{"patterns":["ignore all"]}}}`: proto.ErrInvalidRequest,
+		`{"error":{"code":403,"message":"Key limit exceeded (total limit)"}}`:                                                           "",
+		`{"error":{"code":403,"message":"Budget limit exceeded","metadata":{"limit_source":"openrouter_key_limit"}}}`:                   "",
+		`Forbidden`: "",
+	} {
+		if r := handlerFor(newFake(t, 403, body)).Complete(t.Context(), baseRequest()); r.Error == nil || r.Error.Kind != kind {
+			t.Errorf("%s: %+v", body, r.Error)
+		}
+	}
+}
+
 // A 400 that is not an overflow is invalid_request, which the daemon does
 // not retry; other failures carry no kind.
 func TestInvalidRequestKind(t *testing.T) {

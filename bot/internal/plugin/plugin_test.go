@@ -171,7 +171,7 @@ func TestCompletionErrorWithCredentials(t *testing.T) {
 	}
 	for i := range 2 {
 		resp, err := r.Complete(context.Background(), "replay", proto.CompleteRequest{Model: "replay-1"})
-		if err == nil || strings.Contains(err.Error()+resp.Error.Kind, "secret-value") || IsInvalidRequest(err) != (i == 0) {
+		if err == nil || strings.Contains(err.Error()+resp.Error.Kind, "secret-value") || (Kind(err) == proto.ErrInvalidRequest) != (i == 0) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}

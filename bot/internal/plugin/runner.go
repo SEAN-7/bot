@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -78,28 +79,16 @@ type ProviderError struct {
 
 func (e *ProviderError) Error() string { return e.Message }
 
-// IsContextOverflow reports whether err says the request was too large.
-func IsContextOverflow(err error) bool {
-	var p *ProviderError
-	return errors.As(err, &p) && p.Kind == proto.ErrContextOverflow
-}
-
-// IsInvalidRequest reports whether err says the provider rejected the
-// request as malformed, which a retry cannot fix.
-func IsInvalidRequest(err error) bool {
-	var p *ProviderError
-	return errors.As(err, &p) && p.Kind == proto.ErrInvalidRequest
+// Kind is one of proto.Kinds, or "" for a failure to retry.
+func Kind(err error) string {
+	if p := (*ProviderError)(nil); errors.As(err, &p) {
+		return p.Kind
+	}
+	return ""
 }
 
 // public settings hold tier names, which agents read in providers.json.
 var public = map[string]bool{"SERVICE_TIERS": true, "SPEEDS": true}
-
-// IsWrongTier reports whether err says a tier the machine does not allow served
-// the call.
-func IsWrongTier(err error) bool {
-	var p *ProviderError
-	return errors.As(err, &p) && p.Kind == proto.ErrWrongTier
-}
 
 func (r *Runner) run(ctx context.Context, provider string, req, resp any) error {
 	if !ValidName.MatchString(provider) {
@@ -143,15 +132,15 @@ func (r *Runner) run(ctx context.Context, provider string, req, resp any) error 
 	}
 	// Completion errors are agent-readable. Withhold messages echoing settings.
 	if c, ok := resp.(*proto.CompleteResponse); ok && c.Error != nil {
+		if !slices.Contains(proto.Kinds, c.Error.Kind) {
+			c.Error.Kind = ""
+		}
 		for k, v := range creds {
 			if v == "" || public[k] {
 				continue
 			}
 			if strings.Contains(c.Error.Message, v) {
 				c.Error.Message = "[redacted]"
-			}
-			if strings.Contains(c.Error.Kind, v) && c.Error.Kind != proto.ErrContextOverflow && c.Error.Kind != proto.ErrInvalidRequest && c.Error.Kind != proto.ErrWrongTier {
-				c.Error.Kind = ""
 			}
 		}
 	}

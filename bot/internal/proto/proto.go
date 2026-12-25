@@ -75,6 +75,18 @@ const ErrInvalidRequest = "invalid_request"
 // have been charged for. The daemon ends the run and makes no other call.
 const ErrWrongTier = "wrong_tier"
 
+// ErrCutOff: the answer reached its token limit before its end. Nothing of it is
+// used. The daemon tells the agent, and ends the run if that keeps happening.
+const ErrCutOff = "cut_off"
+
+// CutOff is the reply of a plugin whose provider said so.
+func CutOff(u Usage) CompleteResponse {
+	return CompleteResponse{Usage: u, Error: &Error{Kind: ErrCutOff, Message: "the model's answer was cut off at its token limit"}}
+}
+
+// Kinds are all of them. A failure of any other kind is retried.
+var Kinds = []string{ErrContextOverflow, ErrInvalidRequest, ErrWrongTier, ErrCutOff}
+
 type CompleteRequest struct {
 	Protocol int            `json:"protocol"`
 	Type     string         `json:"type"`

@@ -54,7 +54,7 @@ func (f *fakeAPI) serve(t *testing.T) *httptest.Server {
 const okBody = `{"type":"message","role":"assistant","content":[{"type":"text","text":"done"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`
 
 func newHandler(srv *httptest.Server) handler {
-	return handler{apiKey: "test-key", baseURL: srv.URL}
+	return handler{apiKey: "test-key", baseURL: srv.URL, client: http.DefaultClient}
 }
 
 func complete(t *testing.T, h handler, req proto.CompleteRequest) proto.CompleteResponse {
@@ -692,6 +692,20 @@ func TestMissingHistory(t *testing.T) {
 		resp := complete(t, h, req)
 		if resp.Error == nil || resp.Error.Kind != proto.ErrInvalidRequest || len(api.requests) != 0 {
 			t.Fatalf("history %q: %+v", raw, resp)
+		}
+	}
+}
+
+// Half an answer is neither run nor taken as the last word.
+func TestCutOff(t *testing.T) {
+	for _, content := range []string{
+		`{"type":"tool_use","id":"a","name":"sh","input":{}}`,
+		`{"type":"tool_use","id":"a","name":"sh","input":{"command":"cat > a <<E"}}`,
+		`{"type":"text","text":"I will now"}`,
+	} {
+		r := parseResponse([]byte(`{"content":[` + content + `],"stop_reason":"max_tokens","usage":{"output_tokens":9}}`))
+		if r.Error == nil || r.Error.Kind != proto.ErrCutOff || r.Command != nil || r.Usage.OutputTokens != 9 {
+			t.Errorf("%s: %+v %v", content, r, r.Error)
 		}
 	}
 }

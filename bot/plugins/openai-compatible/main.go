@@ -231,26 +231,23 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 		return fail("reading response (HTTP %d): %v", httpResp.StatusCode, err)
 	}
 	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
-		// Some of OpenRouter's hosts answer 415 to an image they cannot take.
-		rejected := httpResp.StatusCode == http.StatusBadRequest || httpResp.StatusCode == http.StatusUnsupportedMediaType
 		var e chatResponse
+		message := clip(string(data), 2000)
 		if json.Unmarshal(data, &e) == nil && e.Error != nil && e.Error.Message != "" {
-			resp := fail("HTTP %d: %s", httpResp.StatusCode, e.Error.Message)
-			resp.Error.RetryAfterMS = tiers.RetryAfter(httpResp.Header)
-			// The code itself, or the host's own error inside OpenRouter's.
-			if bytes.Contains(data, []byte(tiers.FlexUnavailable)) && !strings.Contains(resp.Error.Message, tiers.FlexUnavailable) {
-				resp.Error.Message += " (" + tiers.FlexUnavailable + ")"
-			}
-			if e.Error.overflow() {
-				resp.Error.Kind = proto.ErrContextOverflow
-			} else if rejected {
-				resp.Error.Kind = proto.ErrInvalidRequest
-			}
-			return resp
+			message = e.Error.Message
 		}
-		resp := fail("HTTP %d: %s", httpResp.StatusCode, clip(string(data), 2000))
+		// The code itself, or the host's own error inside OpenRouter's.
+		if bytes.Contains(data, []byte(tiers.FlexUnavailable)) && !strings.Contains(message, tiers.FlexUnavailable) {
+			message += " (" + tiers.FlexUnavailable + ")"
+		}
+		resp := fail("HTTP %d: %s", httpResp.StatusCode, message)
 		resp.Error.RetryAfterMS = tiers.RetryAfter(httpResp.Header)
-		if rejected {
+		switch code := httpResp.StatusCode; {
+		case e.Error != nil && e.Error.overflow():
+			resp.Error.Kind = proto.ErrContextOverflow
+		// Some of OpenRouter's hosts answer 415 to an image they cannot take. Its
+		// 403 names what it refuses in a request, or is about the key, to retry.
+		case code == 400, code == 415, code == 403 && (bytes.Contains(data, []byte(`"flagged_input":`)) || bytes.Contains(data, []byte(`"patterns":`))):
 			resp.Error.Kind = proto.ErrInvalidRequest
 		}
 		return resp
@@ -284,12 +281,8 @@ func buildRequest(req proto.CompleteRequest) ([]byte, error) {
 		}
 	}
 
-	tools := req.Tools
-	if len(tools) == 0 {
-		tools = []proto.Tool{proto.ShTool()}
-	}
 	var wireTools []any
-	for _, t := range tools {
+	for _, t := range req.Tools {
 		wireTools = append(wireTools, map[string]any{
 			"type": "function",
 			"function": map[string]any{
@@ -414,6 +407,9 @@ func parseResponse(data []byte) proto.CompleteResponse {
 			CacheReadTokens: r.Usage.PromptTokensDetails.CachedTokens,
 			Tier:            served,
 		},
+	}
+	if r.Choices[0].FinishReason == "length" {
+		return proto.CutOff(resp.Usage)
 	}
 	if resp.Text == "" && msg.Refusal != "" {
 		resp.Text = msg.Refusal

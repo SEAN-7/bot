@@ -13,6 +13,7 @@ is not sent to anyone.`
 const (
 	MsgInterruptedFmt    = "You were interrupted. Interrupted journal: %s"
 	MsgResetFmt          = "Context reset. Previous journal: %s"
+	MsgCutOff            = "Your last answer was cut off at its token limit, so nothing in it was used or run. Work in smaller steps."
 	MsgTimeoutFmt        = "Command timed out after %s; its process group was killed. Give it a longer wait (up to %s), or run it in the background with systemd-run --user."
 	MsgOutputClipped     = "[output clipped; redirect long output to a file to read all of it]"
 	MsgStraysFmt         = "Killed what this command left running: %s. A command's processes end with it; start anything that should keep running with systemd-run --user."

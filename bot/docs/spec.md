@@ -231,6 +231,10 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
   choice to stay silent, and nothing tells them apart. The same request is sent
   once more, once a run, without the empty reply, so the agent is not prompted.
   The next empty reply ends the run as `done`, with a line in the service log.
+- **Answers cut off at their token limit** (`cut_off`) are not used: half a command
+  must not run, and half a text would end the run. A user message says so, with a
+  `note` in the journal. The fourth in a row ends the run as `invalid`, since each
+  is charged for.
 - **Provider failures** are retried in the loop, waiting longer than the
   backoff if the provider asks (`retry_after_ms`); after 3 consecutive
   failures the error goes to `ERROR` and the service log.
@@ -332,8 +336,8 @@ The protocol (version 1) is a public contract, in [plugins.md](plugins.md)
 with what plugin authors need: `describe`, `complete`, the error kinds and
 the image rule. How the daemon acts on it: a `context_overflow` ends the
 run with a reset or triggers the first-call guard; an `invalid_request`
-ends the run with reason `invalid` and the message in `ERROR`; anything
-else is retried. The daemon interprets only `image_types` and the error
+ends the run with reason `invalid` and the message in `ERROR`; a `cut_off` is
+told to the agent; anything else is retried. The daemon interprets only `image_types` and the error
 kinds; `usage` is journaled and `caching` cached in `providers.json`,
 neither interpreted. An older plugin that omits `caching` still works, so
 the version is unchanged.

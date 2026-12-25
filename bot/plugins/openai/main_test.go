@@ -80,7 +80,8 @@ func TestFailures(t *testing.T) {
 		{400, `{"error":{"message":"bad option"}}`, proto.ErrInvalidRequest},
 		{401, `{"error":{"message":"test-key"}}`, ""},
 		{429, "busy", ""},
-		{200, `{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}`, proto.ErrInvalidRequest},
+		{200, `{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}`, proto.ErrCutOff},
+		{200, `{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}`, proto.ErrInvalidRequest},
 		{200, `{"status":"completed","output":[{"type":"function_call","name":"sh","call_id":"a","arguments":"{"}]}`, ""},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); fmt.Fprint(w, tc.body) }))

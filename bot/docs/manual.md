@@ -158,6 +158,10 @@ same request is sent once more, once a run; the next empty reply ends it. A run 
 Context resets), when the harness stops (see Restarts) and when you are
 removed.
 
+**Cut-off answers.** Nothing of an answer that reaches the model's token limit is
+run or kept. A message in its place says so, and the run goes on. The fourth in a
+row ends the run, with the reason in your `ERROR`.
+
 **Context resets.** The harness does not measure context. When the
 provider rejects a call as too long, the run ends and "Context reset.
 Previous journal: PATH" is written to your inbox, which starts a new run.
@@ -174,7 +178,7 @@ the context in use.
 longer (up to an hour). A run that is retrying keeps the configuration it
 started with. After 3 consecutive failures, "Provider failing
 since TIME: ERROR" is written to your `ERROR`; the next successful call
-clears it. A call the provider rejects as invalid (a bad option, say) is
+clears it. A call the provider rejects as invalid (a bad option or refused content, say) is
 not retried: the run ends, "Provider rejected the request: ERROR" is
 written to your `ERROR`, and the next successful call clears it.
 
