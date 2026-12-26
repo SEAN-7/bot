@@ -1,13 +1,14 @@
 package daemon
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -18,88 +19,56 @@ import (
 // to keep running belongs in the agent's own systemd (systemd-run --user),
 // whose processes are in another cgroup and never touched here.
 
-type stray struct {
-	pid  int
-	name string
-}
-
-// killProcess sends SIGKILL; tests replace it.
-var killProcess = func(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) }
-
-// findStrays lists the processes under proc (normally /proc) that are in the
-// daemon's own cgroup and whose real or effective uid is uid, other than
-// keep (the agent's file helper). Exited processes are skipped: they cannot
-// be killed, only reaped.
-func findStrays(proc string, uid, keep int) ([]stray, error) {
-	self, err := os.ReadFile(filepath.Join(proc, "self", "cgroup"))
+// serviceCgroup prepares the daemon's own cgroup to hold one for each
+// agent's command, once in a process, and returns its directory. The daemon
+// moves into a cgroup beside them, since one that shares out the processor
+// can hold no processes itself; however many processes a command starts,
+// they then get no more of it than the daemon.
+var serviceCgroup = sync.OnceValues(func() (string, error) {
+	data, err := os.ReadFile("/proc/self/cgroup")
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	entries, err := os.ReadDir(proc)
-	if err != nil {
-		return nil, err
+	_, path, _ := strings.Cut("\n"+string(data), "\n0::")
+	dir := filepath.Join("/sys/fs/cgroup", strings.TrimSpace(path))
+	own := filepath.Join(dir, "daemon")
+	if err := os.Mkdir(own, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		return "", err
 	}
-	var found []stray
-	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil || pid == keep {
-			continue
-		}
-		// A process can exit while it is read; it is skipped then.
-		dir := filepath.Join(proc, e.Name())
-		cgroup, err := os.ReadFile(filepath.Join(dir, "cgroup"))
-		if err != nil || !bytes.Equal(cgroup, self) {
-			continue
-		}
-		status, err := os.ReadFile(filepath.Join(dir, "status"))
-		if err != nil || !runningAs(status, uid) {
-			continue
-		}
-		name, _ := os.ReadFile(filepath.Join(dir, "comm"))
-		found = append(found, stray{pid, strings.TrimSpace(string(name))})
+	if err := os.WriteFile(filepath.Join(own, "cgroup.procs"), []byte("0"), 0); err != nil {
+		return "", err
 	}
-	return found, nil
-}
+	// ENOENT: a container was given no share of the processor to divide.
+	err = os.WriteFile(filepath.Join(dir, "cgroup.subtree_control"), []byte("+cpu"), 0)
+	if err != nil && !errors.Is(err, syscall.ENOENT) {
+		return "", err
+	}
+	return dir, nil
+})
 
-// runningAs reports whether a /proc status file describes a live process
-// whose real or effective uid is uid.
-func runningAs(status []byte, uid int) bool {
-	want := strconv.Itoa(uid)
-	var live, mine bool
-	for _, line := range strings.Split(string(status), "\n") {
-		f := strings.Fields(line)
-		switch {
-		case len(f) >= 2 && f[0] == "State:":
-			live = f[1] != "Z" && f[1] != "X"
-		case len(f) >= 3 && f[0] == "Uid:":
-			mine = f[1] == want || f[2] == want
-		}
+// killCgroup kills every process in the cgroup dir at once, so that none can
+// fork its way out, removes it and returns the names of those it found.
+func killCgroup(dir string) ([]string, error) {
+	pids, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil // the command never started
 	}
-	return live && mine
-}
-
-// killStrays kills what findStrays reports, looking again until nothing is
-// left, since a process can fork as it is killed. keep gives the helper's
-// pid on each pass, as the helper may be restarted meanwhile. It returns the
-// names of every process it found, in the order found.
-func killStrays(proc string, uid int, keep func() int) ([]string, error) {
 	var names []string
-	seen := map[int]bool{}
-	for i := 0; i < killTries; i++ {
-		found, err := findStrays(proc, uid, keep())
-		if err != nil || len(found) == 0 {
-			return names, err
+	for _, pid := range strings.Fields(string(pids)) {
+		if name, err := os.ReadFile(filepath.Join("/proc", pid, "comm")); err == nil {
+			names = append(names, strings.TrimSpace(string(name)))
 		}
-		for _, s := range found {
-			if !seen[s.pid] {
-				seen[s.pid] = true
-				names = append(names, s.name)
-			}
-			killProcess(s.pid)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.kill"), []byte("1"), 0o600); err != nil {
+		return names, err
+	}
+	for range killTries {
+		if err = os.Remove(dir); err == nil {
+			return names, nil
 		}
 		time.Sleep(killPause)
 	}
-	return names, fmt.Errorf("processes of uid %d survived SIGKILL", uid)
+	return names, err
 }
 
 // strayNote tells the agent what was killed: each name once.

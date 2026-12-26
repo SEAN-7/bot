@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strconv"
@@ -23,6 +24,7 @@ type Options struct {
 	Env     []string
 	User    *syscall.Credential // nil runs as the current user
 	Timeout time.Duration
+	Cgroup  string // made if missing, and the command starts in it; "" leaves it in the caller's
 }
 
 type Result struct {
@@ -82,6 +84,17 @@ func Run(ctx context.Context, command string, o Options) (Result, error) {
 	out := &capped{}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Credential: o.User}
+	if o.Cgroup != "" {
+		if err := os.Mkdir(o.Cgroup, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return Result{}, err
+		}
+		dir, err := os.Open(o.Cgroup)
+		if err != nil {
+			return Result{}, err
+		}
+		defer dir.Close()
+		cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = true, int(dir.Fd())
+	}
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return Result{}, err

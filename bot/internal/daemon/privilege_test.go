@@ -363,6 +363,54 @@ func TestPrivilegeCommandLeftoversKilled(t *testing.T) {
 	}
 }
 
+// TestPrivilegeForkBombEnds: processes that fork as fast as they are killed
+// end with their command, and the next command runs. The limit keeps the
+// bomb from the machine that runs the test.
+func TestPrivilegeForkBombEnds(t *testing.T) {
+	h, _ := rootHarness(t,
+		step("setsid bash -c 'ulimit -u 60; b() { b | b & }; b; sleep 9' >/dev/null 2>&1 & sleep 1; echo bombed", 100),
+		step("echo left=$(pgrep -c -u $(id -u) -x bash)", 100),
+		done())
+	h.start()
+	h.drop(h.mainHome, "go.md", "go")
+	h.waitEnds(h.mainID, 1)
+	if tool := h.toolOutput("bombed"); !strings.Contains(tool, "Killed what this command left running: bash") {
+		t.Fatalf("tool %q", tool)
+	}
+	// The one left is the shell that counts, and its substitution.
+	if tool := h.toolOutput("left="); !strings.Contains(tool, "left=1\n") && !strings.Contains(tool, "left=2\n") {
+		t.Fatalf("the bomb survived its command: %q", tool)
+	}
+}
+
+// TestPrivilegeCommandCgroup: a command cannot leave its cgroup, enter or
+// kill another, or make one, and its end leaves another agent's command alone.
+func TestPrivilegeCommandCgroup(t *testing.T) {
+	h, user := rootHarness(t)
+	h.start()
+	homeA := h.childHome(rootChild(t, h, "a"))
+	h.setScript(
+		matchStep("task-for-a", "touch ~/running; sleep 1.5; echo survived=$?", 100),
+		matchStep("task-for-main", `sleep 300 & own=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); up=${own%/*}
+echo "in=${own##*/}."; ls -d $up/daemon
+echo $$ >$up/daemon/cgroup.procs; echo rc1=$?; echo $$ >$up/cgroup.procs; echo rc2=$?
+echo 1 >$up/daemon/cgroup.kill; echo rc3=$?; echo 1 >$own/cgroup.kill; echo rc4=$?; mkdir $own/x; echo rc5=$?`, 100))
+	h.drop(homeA, "task.md", "task-for-a")
+	waitFor(t, "the subagent's command", func() bool {
+		_, err := os.Stat(filepath.Join(homeA, "running"))
+		return err == nil
+	})
+	h.drop(h.mainHome, "go.md", "task-for-main")
+	h.waitEnds(h.mainID, 1)
+	tool := h.toolOutput("rc5=")
+	if !strings.Contains(tool, "in="+user+".") || !strings.Contains(tool, "/daemon\n") || !strings.Contains(tool, "left running: sleep.") {
+		t.Fatalf("tool %q", tool)
+	}
+	exitCodes(t, tool, false, "rc1", "rc2", "rc3", "rc4", "rc5")
+	h.waitEnds(childID("a"), 1)
+	exitCodes(t, h.toolOutput("survived="), true, "survived")
+}
+
 // TestPrivilegeFullDisk: on a disk an agent has filled, up to what only root may
 // use, its messages are still collected when their folder needs another block,
 // and after a restart it starts without a README, and a new subagent with it.

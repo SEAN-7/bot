@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
-	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/SEAN-7/bot/internal/journal"
@@ -345,25 +343,18 @@ func (a *agent) command(ctx context.Context, command string, wait time.Duration)
 	if err != nil {
 		return shell.Result{}, nil, fmt.Errorf("look up user %s: %w", a.userName(), err)
 	}
-	result, err := shell.Run(ctx, command, shell.Options{
-		Dir: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait,
-	})
-	return result, a.endStrays(cred), err
-}
-
-// endStrays kills what the last command left running in the daemon's
-// service. An agent run without changing identity (in tests) shares the
-// daemon's uid, so its processes cannot be told apart from the daemon's
-// own; they are left alone.
-func (a *agent) endStrays(cred *syscall.Credential) []string {
-	if cred == nil || int(cred.Uid) == os.Getuid() {
-		return nil
+	opts := shell.Options{Dir: a.home, Env: shell.Env(a.home, a.userName(), credUID(cred)), User: cred, Timeout: wait}
+	if a.d.cgroup == "" { // tests that do not run as root
+		result, err := shell.Run(ctx, command, opts)
+		return result, nil, err
 	}
-	names, err := killStrays("/proc", int(cred.Uid), a.fs.Pid)
-	if err != nil {
-		a.logf("processes left by a command: %v", err)
+	opts.Cgroup = filepath.Join(a.d.cgroup, a.userName())
+	result, err := shell.Run(ctx, command, opts)
+	names, killErr := killCgroup(opts.Cgroup)
+	if killErr != nil {
+		a.logf("processes left by a command: %v", killErr)
 	}
-	return names
+	return result, names, err
 }
 
 func seconds(d time.Duration) string {

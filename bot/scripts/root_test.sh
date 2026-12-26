@@ -20,5 +20,16 @@ for tool in pkill pgrep crontab gpasswd loginctl systemctl getent setsid useradd
 done
 useradd --system --no-create-home --user-group agent-test
 useradd --system --no-create-home agent-test-provider
+# The daemon under test makes cgroups below its own, as in its service. The
+# limits keep a runaway command from the machine.
+group="/sys/fs/cgroup/agent-test-$(basename "$1")"
+trap 'echo 1 >"$group/cgroup.kill"; sleep 0.2; find "$group" -depth -type d -exec rmdir {} +' EXIT
+mkdir "$group"
+echo 500 >"$group/pids.max"
+echo 500M >"$group/memory.max"
+echo "50000 100000" >"$group/cpu.max"
 cd /mnt/src/internal/daemon
-AGENT_ROOT_TESTS=1 REPLAY_BIN=/mnt/tests/replay TMPDIR=/mnt/tests /mnt/tests/daemon.test -test.run Privilege -test.v
+(
+	echo 0 >"$group/cgroup.procs"
+	AGENT_ROOT_TESTS=1 REPLAY_BIN=/mnt/tests/replay TMPDIR=/mnt/tests exec /mnt/tests/daemon.test -test.run "${3:-Privilege}" -test.v
+)

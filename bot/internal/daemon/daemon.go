@@ -5,6 +5,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -85,6 +86,7 @@ type daemon struct {
 	runner   *plugin.Runner
 	root     *agent // the top of the tree: no loop, never in agents
 	selfUser string // the daemon's own user name, for an agent run without changing identity
+	cgroup   string // holds a cgroup for each agent's command; "" when RootUser is
 	// users is the agent users that exist, as read at the start of each
 	// poll and kept current through it; only the poll goroutine touches it.
 	users []User
@@ -120,6 +122,11 @@ func Run(ctx context.Context, cfg Config) error {
 	providerCred, err := cfg.LookupUser(cfg.ProviderUser)
 	if err != nil {
 		return err
+	}
+	if cfg.RootUser != "" {
+		if d.cgroup, err = serviceCgroup(); err != nil {
+			return fmt.Errorf("a cgroup for commands, which needs cgroup v2 and Delegate=yes in the service: %w", err)
+		}
 	}
 	if d.root.fs, err = fsio.Start(cfg.Self, rootCred); err != nil {
 		return err

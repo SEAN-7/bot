@@ -3,6 +3,10 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.15.0
+- A command that starts processes without end, such as a fork bomb, ends with
+  everything it started. Before, it could keep an agent stuck until a restart.
+
 ## 0.14.2
 - On a full disk where some space is reserved for root, messages are still
   collected, and an agent without a README or a new subagent still starts.

@@ -105,6 +105,14 @@ main() {
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
 
+	# The daemon ends a command by killing its cgroup.
+	probe=/sys/fs/cgroup/agent-install
+	mkdir "$probe" 2>/dev/null || true
+	killable=no
+	if [ -e "$probe/cgroup.kill" ]; then killable=yes; fi
+	rmdir "$probe" 2>/dev/null || true
+	[ "$killable" = yes ] || die "this machine cannot make the cgroups that commands run in: it needs Linux 5.14 or later with cgroup v2, and in a container the right to make cgroups. Nothing was changed"
+
 	# An upgrade keeps the configuration and creates no main agent. Every
 	# completed install records its version (the human may have removed
 	# main since); settings.json alone may be a fresh install that failed
@@ -253,6 +261,8 @@ TimeoutStopSec=17min
 # A command that runs the machine out of memory is killed by the kernel and
 # its agent sees the failure; the rest of the service keeps running.
 OOMPolicy=continue
+# The daemon runs each command in a cgroup of its own below the service's.
+Delegate=yes
 
 [Install]
 WantedBy=multi-user.target

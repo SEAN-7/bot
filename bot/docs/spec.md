@@ -120,12 +120,15 @@ Removing what a user left behind, in its home or the shared temporary
 directories, is `rm -rf` run as that user through `shell.Run`, after its
 processes are dead.
 
-**Shell commands.** Credentials are set before exec. When a command
-finishes, every live process in the daemon's own cgroup whose real or
-effective uid is the agent's, other than its file helper, is killed (read
-from `/proc`, repeating while new ones appear); processes in other cgroups
-(the user's systemd, cron) are untouched. An agent run without changing
-identity (tests) is not swept.
+**Shell commands.** Credentials are set before exec. The unit has
+`Delegate=yes`: at start the daemon moves into the cgroup `daemon` below its
+service's, and each command starts in another beside it, named after its
+user, with an equal share of the processor. They are root's, so an agent
+cannot leave, enter or kill one. When a command finishes, `cgroup.kill` ends
+all of its cgroup at once, a fork bomb included, and the cgroup is removed.
+Processes in other cgroups (the user's systemd, cron) are untouched. This
+needs cgroup v2 and Linux 5.14: the installer refuses a machine without them
+before it stops the service. Tests without root do not use cgroups.
 
 **Plugins** run as the system user `agent-provider` (no login, no home),
 with the credentials file's variables and a minimal `PATH` in their
@@ -483,5 +486,5 @@ Paths, user names and timings are configurable, so tests run in a temporary
 root against the replay plugin. Privilege tests need root
 (`AGENT_ROOT_TESTS=1`) and create real users under a test prefix.
 `../test.sh` runs them in their own mount and process namespaces, with
-private copies of `/etc` and `/var`, so they do not touch the machine. There
-is no systemd in there, so lingering is not tested.
+private copies of `/etc` and `/var` and a limited cgroup, so they do not
+touch the machine. There is no systemd in there, so lingering is not tested.
