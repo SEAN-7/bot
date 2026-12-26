@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/SEAN-7/bot/internal/journal"
 )
 
 // writeAs writes text to path as the given user, staged in dir and renamed
@@ -181,6 +183,36 @@ echo secret-sent > .m; mv .m %s/sent.md`, h.mainHome, uidC, inboxC))
 				t.Fatalf("%s holds a private file: %s", run, data)
 			}
 		}
+	}
+}
+
+// The daemon writes its notes as root, whose files are the owner's words. They
+// must reach the agent as data, and as files it can move.
+func TestPrivilegeNoteIsData(t *testing.T) {
+	h, mainUser := rootHarness(t, doneFor(parentMark), doneFor(parentMark))
+	h.start()
+	h.stop()
+	w, err := journal.Create(h.cfg.JournalDir(h.mainID), time.Now(), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	h.start()
+	note := fmt.Sprintf(MsgInterruptedFmt, w.Path()) + "\n"
+	if from := inboxRecordFrom(h.waitEnds(h.mainID, 2), note); from != "data" {
+		t.Fatalf("the note is from %q", from)
+	}
+	files, _ := filepath.Glob(h.cfg.Inbox(mainUser) + "/processed/*-interrupted.md")
+	uid, gid := lookupIDs(t, mainUser)
+	if len(files) != 1 {
+		t.Fatal(files)
+	}
+	info, err := os.Stat(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := info.Sys().(*syscall.Stat_t); int(st.Uid) != uid || int(st.Gid) != gid {
+		t.Fatalf("the note belongs to %d:%d, not %d:%d", st.Uid, st.Gid, uid, gid)
 	}
 }
 
