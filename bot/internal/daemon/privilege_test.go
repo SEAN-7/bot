@@ -383,6 +383,14 @@ func TestPrivilegeForkBombEnds(t *testing.T) {
 	}
 }
 
+// TestPrivilegeCheckCgroup: the installer's check passes where commands run.
+func TestPrivilegeCheckCgroup(t *testing.T) {
+	rootHarness(t)
+	if err := CheckCgroup(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestPrivilegeCommandCgroup: a command cannot leave its cgroup, enter or
 // kill another, or make one, and its end leaves another agent's command alone.
 func TestPrivilegeCommandCgroup(t *testing.T) {

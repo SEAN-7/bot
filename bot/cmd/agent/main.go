@@ -113,6 +113,8 @@ func run(args []string, e env) error {
 			return errors.New("agent provider install needs root (sudo)")
 		}
 		return install(ctx, e.l, args[2], args[3])
+	case "_cgroup": // for install.sh
+		return daemon.CheckCgroup()
 	case "_fsio":
 		return fsio.Serve(os.Stdin, os.Stdout)
 	case "help", "-h", "--help":

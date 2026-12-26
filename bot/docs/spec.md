@@ -127,8 +127,8 @@ user, with an equal share of the processor. They are root's, so an agent
 cannot leave, enter or kill one. When a command finishes, `cgroup.kill` ends
 all of its cgroup at once, a fork bomb included, and the cgroup is removed.
 Processes in other cgroups (the user's systemd, cron) are untouched. This
-needs cgroup v2 and Linux 5.14: the installer refuses a machine without them
-before it stops the service. Tests without root do not use cgroups.
+needs cgroup v2 and Linux 5.14: the installer refuses a machine without them.
+Tests without root do not use cgroups.
 
 **Plugins** run as the system user `agent-provider` (no login, no home),
 with the credentials file's variables and a minimal `PATH` in their
@@ -450,8 +450,10 @@ curl -fsSL https://raw.githubusercontent.com/SEAN-7/bot/vX.Y.Z/bot/install.sh | 
 
 `install.sh` pins its version and the checksums of
 the `agent` binary and the release's plugins. It:
-1. Installs Git and `acl` if missing, downloads the binary from the
-   release into a root-only temporary directory and verifies it.
+1. Downloads the binary from the release into a root-only temporary directory
+   beside its final place and verifies it. `systemd-run` then starts it as
+   `agent _cgroup`, which starts and kills one command as the daemon does; if
+   that fails, nothing has been changed. Installs Git and `acl` if missing.
 2. Treats a machine with `/var/lib/agent/version` or `/etc/agent/agents/main`
    as an upgrade, and refuses, before changing anything, one older than
    0.9.0. The v0.9.0 daemon migrates the old pool and inboxes. Installations

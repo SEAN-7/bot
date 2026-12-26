@@ -101,17 +101,9 @@ main() {
 	else
 		command -v curl >/dev/null || die "missing curl"
 	fi
-	for tool in sha256sum groupadd useradd gpasswd pkill pgrep systemctl loginctl crontab; do
+	for tool in sha256sum groupadd useradd gpasswd pkill pgrep systemctl systemd-run loginctl crontab; do
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
-
-	# The daemon ends a command by killing its cgroup.
-	probe=/sys/fs/cgroup/agent-install
-	mkdir "$probe" 2>/dev/null || true
-	killable=no
-	if [ -e "$probe/cgroup.kill" ]; then killable=yes; fi
-	rmdir "$probe" 2>/dev/null || true
-	[ "$killable" = yes ] || die "this machine cannot make the cgroups that commands run in: it needs Linux 5.14 or later with cgroup v2, and in a container the right to make cgroups. Nothing was changed"
 
 	# An upgrade keeps the configuration and creates no main agent. Every
 	# completed install records its version (the human may have removed
@@ -131,19 +123,6 @@ main() {
 		supported_upgrade "$installed" || die "upgrade through v0.9.0 first. For unversioned or pre-0.4.1 installs, start with v0.4.1"
 	fi
 	[ ! -e /var/lib/agent/pool.json ] || die "complete the v0.9.0 user migration before upgrading"
-
-	# A subagent reaches its owner's inbox through an ACL: the daemon runs
-	# setfacl, from the acl package, at every admission.
-	if ! command -v setfacl >/dev/null 2>&1; then
-		if command -v apt-get >/dev/null 2>&1; then
-			DEBIAN_FRONTEND=noninteractive apt-get install -y acl >/dev/null || true
-		fi
-		command -v setfacl >/dev/null 2>&1 || die "setfacl is missing and could not be installed; install the acl package, without which no subagent can be admitted"
-	fi
-
-	if ! command -v git >/dev/null 2>&1; then
-		DEBIAN_FRONTEND=noninteractive apt-get install -y git || die "install Git first"
-	fi
 
 	case $(uname -m) in
 	x86_64) ARCH=amd64 ;;
@@ -166,13 +145,33 @@ main() {
 
 	say "Installing agent harness v$VERSION ($ARCH)"
 	# Downloads go to a directory only root can read (mktemp -d makes it
-	# 0700), removed on exit.
-	tmp=$(mktemp -d)
+	# 0700), removed on exit. It is where the binary will be, since some
+	# machines let nothing run from /tmp.
+	tmp=$(mktemp -d /usr/local/bin/.agent-install.XXXXXX)
 	trap finish EXIT
 	download "agent-linux-$ARCH" "$tmp/agent" || die "could not download agent-linux-$ARCH"
 	eval "want=\$SHA_agent_linux_$ARCH"
 	got=$(sha256sum "$tmp/agent" | cut -d' ' -f1)
 	[ "$got" = "$want" ] || die "checksum mismatch for agent-linux-$ARCH: got $got, want $want"
+
+	# The daemon runs each command in a cgroup and ends it by killing that, so
+	# the new binary does so once, in a service like its own.
+	chmod 700 "$tmp/agent"
+	why=$(systemd-run --quiet --collect --pipe --wait --property=Delegate=yes "$tmp/agent" _cgroup </dev/null 2>&1) ||
+		die "this machine cannot run commands in cgroups of their own, which needs Linux 5.14 or later with cgroup v2 and, in a container, the right to make cgroups. Nothing was changed. ($why)"
+
+	# A subagent reaches its owner's inbox through an ACL: the daemon runs
+	# setfacl, from the acl package, at every admission.
+	if ! command -v setfacl >/dev/null 2>&1; then
+		if command -v apt-get >/dev/null 2>&1; then
+			DEBIAN_FRONTEND=noninteractive apt-get install -y acl >/dev/null || true
+		fi
+		command -v setfacl >/dev/null 2>&1 || die "setfacl is missing and could not be installed; install the acl package, without which no subagent can be admitted"
+	fi
+
+	if ! command -v git >/dev/null 2>&1; then
+		DEBIAN_FRONTEND=noninteractive apt-get install -y git || die "install Git first"
+	fi
 
 	install -d -m 755 -o root -g root /var/lib/agent
 	stage=$(mktemp -d /var/lib/agent/.source.XXXXXX)

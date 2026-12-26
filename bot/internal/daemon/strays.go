@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/SEAN-7/bot/internal/shell"
 )
 
 // A command's processes end with it. Anything it leaves running would stay
@@ -69,6 +72,19 @@ func killCgroup(dir string) ([]string, error) {
 		time.Sleep(killPause)
 	}
 	return names, err
+}
+
+// CheckCgroup does once what the daemon does for each command, so that the
+// installer can refuse a machine where it fails.
+func CheckCgroup() error {
+	dir, err := serviceCgroup()
+	if err != nil {
+		return err
+	}
+	dir = filepath.Join(dir, "check")
+	_, err = shell.Run(context.Background(), "setsid sleep 60 >/dev/null 2>&1 &", shell.Options{Dir: "/", Timeout: time.Minute, Cgroup: dir})
+	_, killErr := killCgroup(dir)
+	return errors.Join(err, killErr)
 }
 
 // strayNote tells the agent what was killed: each name once.

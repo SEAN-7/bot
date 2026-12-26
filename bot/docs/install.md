@@ -13,9 +13,11 @@ its own (`agent-1`). No agent gets sudo.
 It also puts a read-only Git checkout of the release, with its history, at
 `/var/lib/agent/source`. All agents share it, and it works offline.
 
-The machine needs Linux 5.14 or later with cgroup v2 (Ubuntu 22.04, Debian 12
-or newer), and a container needs the right to make cgroups. Without them the
-installer stops before it changes anything.
+From 0.15.0 the machine needs Linux 5.14 or later with cgroup v2, as
+[the README](../../README.md#install) lists; Debian 11 and a standard Ubuntu
+20.04 are too old. A container also needs the right to make cgroups. The
+installer tries this first, and stops before it changes anything if it fails:
+an older bot keeps running as it was, and can stay on 0.14.2.
 
 ## Providers
 
