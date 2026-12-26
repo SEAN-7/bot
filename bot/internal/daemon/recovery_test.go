@@ -145,3 +145,29 @@ func TestRecoveryWaitsForInbox(t *testing.T) {
 		t.Fatal("missing pending message or interruption note")
 	}
 }
+
+// On a full disk nothing the agent's helper writes succeeds. Without the note no
+// run starts, and the agent is the only one who can free the space.
+func TestInterruptedNoteWhereTheAgentCannotWrite(t *testing.T) {
+	h := newHarness(t, done())
+	h.start()
+	h.stop()
+	w, err := journal.Create(h.cfg.JournalDir("main"), time.Now(), -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	processed := filepath.Join(h.mainHome, "inbox", "processed")
+	if err := os.Chmod(processed, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(processed, 0750)
+	h.start()
+	waitFor(t, "the run marked interrupted", func() bool { return fileContains(w.Path(), "interrupted") })
+	os.Chmod(processed, 0750) // a full disk leaves room for a move
+	note := filepath.Join(processed, strings.TrimSuffix(filepath.Base(w.Path()), ".jsonl")+"-interrupted.md")
+	waitFor(t, "a run with the note", func() bool { return fileContains(note, w.Path()) })
+	if info, err := os.Stat(note); err != nil || info.Mode().Perm() != 0640 {
+		t.Fatal(info, err)
+	}
+}

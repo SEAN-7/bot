@@ -279,10 +279,9 @@ func TestDotFilesWaitForARun(t *testing.T) {
 	}
 }
 
-// The harness stages what it writes into an inbox as a dot-file in
-// inbox/processed and renames it in, so nothing half-written is ever
-// collected and the inbox needs no staging directory of its own.
-func TestInboxWritesStagedInProcessed(t *testing.T) {
+// Nothing half-written is ever collected, and the inbox needs no staging
+// directory of its own.
+func TestInboxWritesLeaveNothingBehind(t *testing.T) {
 	h := newHarness(t, done())
 	h.start()
 	h.sendOwner("hello")
@@ -301,7 +300,7 @@ func TestInboxWritesStagedInProcessed(t *testing.T) {
 			t.Fatalf("temporary file left in processed: %s", e.Name())
 		}
 	}
-	// An agent that removes processed/ gets it back with the next note.
+	// An agent that removes processed/ gets it back with the next run.
 	os.RemoveAll(filepath.Join(h.cfg.Inbox("agent-1"), "processed"))
 	h.sendOwner("again")
 	h.waitEnds(h.mainID, 2)

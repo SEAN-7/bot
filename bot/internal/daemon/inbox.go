@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -44,25 +45,30 @@ func noteName(kind string, now time.Time) string {
 	return now.UTC().Format("20060102T150405.000000000Z") + "-" + kind + ".md"
 }
 
-// writeNote drops a harness message into an agent's inbox, through its helper.
+// writeNote drops a harness message into an agent's inbox.
 func (d *daemon) writeNote(to *agent, kind, text string) error {
 	return to.writeInbox(noteName(kind, time.Now()), []byte(text+"\n"))
 }
 
-// writeInbox writes name into the agent's inbox, through its helper, with
-// the temporary file in inbox/processed, which is the agent's, closed to
-// others, never collected and on the inbox's filesystem: a run never
-// collects a file half written. An agent that removed processed/ gets it
-// back.
+// writeInbox writes name into the agent's inbox as a file of the agent's, which
+// labels it data. The daemon itself writes it, in the inboxes' own directory,
+// and renames it in: on a disk that is full for the agent, root still has the
+// space reserved for it, and a run never collects a file half written.
 func (a *agent) writeInbox(name string, data []byte) error {
-	path, stage := filepath.Join(a.inbox, name), filepath.Join(a.inbox, "processed")
-	err := a.fs.WriteStaged(path, stage, data, 0o640)
-	if errors.Is(err, fs.ErrNotExist) {
-		if merr := a.fs.Mkdir(stage, 0o750); merr == nil {
-			err = a.fs.WriteStaged(path, stage, data, 0o640)
-		}
+	cred, err := a.cred()
+	if err != nil {
+		return err // without its owner it would be root's, labelled owner
 	}
-	return err
+	f, err := os.CreateTemp(a.d.cfg.Inboxes(), ".note-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Chmod(0o640), f.Chown(credUID(cred), a.gid()), f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(a.inbox, name))
 }
 
 // pending reports whether a non-dot file wakes the agent.

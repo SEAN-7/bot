@@ -108,8 +108,8 @@ planted symlink reaches only what the user could. A home is accessed
 through its agent's helper, a control directory through its parent's, and
 `/etc/agent` through a root helper. A helper that dies is restarted and the
 affected run retried. Operations: `list`, `read` (regular files, byte
-limit, never through a link), `write` (atomic: a temporary dot-file in the target's directory, or
-in a staging directory the caller names, then a rename), `mkdir` (create
+limit, never through a link), `write` (atomic: a temporary dot-file in the
+target's directory, then a rename), `mkdir` (create
 with a mode; an existing directory of the user's is left alone, anything
 else is an error), `rename`, `unlink` (never following symlinks),
 `symlink` (remove, then create) and `stat` (lstat of the final component).
@@ -208,11 +208,12 @@ What a run does, as the agent sees it, is the manual's "Runs". How:
 - **Waking and collecting.** Waking needs a regular inbox file whose name
   does not start with a dot; collection takes every regular file, dot-files
   included, and skips directories.
-- **Staging.** Every file the harness writes into an inbox (a message, a
-  note) is written through the agent's helper with its temporary file in
-  the agent's home directory and renamed into the inbox, so a run never
-  collects one half written. A crash leaves at worst a dot-file in the
-  home.
+- **Notes.** What the harness writes into an inbox is a temporary file of the
+  daemon's in `/home/.inbox`, given to the agent, which labels it `data`, and
+  renamed in, so a run never collects one half written. Written by root, it can
+  use disk space reserved for root (`tune2fs -r`; Ubuntu's cloud images reserve
+  none): with some, an agent that filled the disk is still told that it was
+  interrupted, and runs again.
 - **Labels.** An inbox file is labelled by the uid the helper's listing
   reports as its owner: the parent's uid (root's for a top-level agent) is
   `owner`, the uid of a running child of the agent is `agents/NAME`, and

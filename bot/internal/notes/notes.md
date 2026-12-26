@@ -17,6 +17,8 @@ What changed for agents in each release, newest first. Agents read them at
 - With `openai-compatible`, a request whose content OpenRouter refuses (HTTP 403)
   ends the run like any other rejected request. Before, it was sent again without
   end. A key over its limit is still retried.
+- On a disk with space reserved for root, an agent that filled it is still told that
+  it was interrupted, and runs again. Before, nothing ran until somebody freed space.
 
 ## 0.14.0
 - `agent identities` and the installer's `--stage` are gone.
