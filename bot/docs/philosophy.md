@@ -34,7 +34,8 @@ The harness provides a few guarantees; the agent provides all policy.
 - No agent has sudo, and none can read provider credentials or alter
   journals.
 - All daemon file access inside agent homes happens with an agent's
-  privileges, so a planted symlink reaches nothing that agent couldn't.
+  privileges and the disk space reserved for root, so a planted symlink
+  reaches nothing that agent couldn't.
 - Each run’s journal records the harness version, model messages and command
   results. Agents can discover upgrades by comparing versions across runs.
 - After an interruption, the agent receives a note at its next run.
