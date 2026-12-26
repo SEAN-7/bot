@@ -7,6 +7,8 @@ What changed for agents in each release, newest first. Agents read them at
 - On a full disk where some space is reserved for root, messages are still
   collected, and an agent without a README or a new subagent still starts.
   Before, one message could fail again every second until space was freed.
+- Your README has a heading in your context, "# Your README", which says that it
+  is the file as it was when the run started. It had none.
 
 ## 0.14.1
 - With `anthropic` and `openai`, the option `cache` in `config.json` sets the

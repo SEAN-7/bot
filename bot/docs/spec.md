@@ -62,7 +62,7 @@ checkout available to every agent.
 - **`LAWS.md` and `OWNER.md` precedence is stated, not enforced.** The harness
   enforces only the privilege model.
 - **The cached prefix changes rarely.** The system prompt, the
-  headers of the laws and owner sections and the `sh` tool definition are part of every agent's
+  headers of the laws, owner and README sections and the `sh` tool definition are part of every agent's
   cached prompt; changing them rebuilds every cache once.
 
 ## Filesystem layout

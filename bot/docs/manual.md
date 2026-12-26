@@ -116,7 +116,12 @@ Every run starts fresh from the files on disk, with its own journal file.
 
   followed by the machine's laws, if any (see Laws), and your owner's
   instructions, if any (see Owner's instructions). This is the first system segment.
-- `README.md`, the second system segment.
+- `README.md`, the second system segment, under this heading, unless it is empty
+  or missing:
+
+  > # Your README
+  >
+  > The following is ~/README.md, as it was when this run started.
 - The `sh` tool. Its description: "Run a shell command on this machine as
   your user, in your home directory. Returns combined output and exit
   status. A command still running after its wait is killed." Its

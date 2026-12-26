@@ -20,6 +20,9 @@ const OwnerHeader = "# Owner's instructions\n\nYour owner wrote the following. Y
 // OwnerUnderLaws ends OwnerHeader when there are laws.
 const OwnerUnderLaws = " The exception is the laws above, which take precedence over it."
 
+// ReadmeHeader introduces the agent's README.md, the second system segment.
+const ReadmeHeader = "# Your README\n\nThe following is ~/README.md, as it was when this run started."
+
 // These start an ERROR written because the file is unreadable.
 const (
 	MsgLawsPrefix  = "LAWS.md: "

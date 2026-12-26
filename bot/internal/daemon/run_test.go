@@ -16,6 +16,29 @@ import (
 	"github.com/SEAN-7/bot/internal/seed"
 )
 
+// The README is introduced like the laws and the owner's instructions, whatever
+// the agent has made of it. One that is empty or missing has no heading.
+func TestReadmeHeading(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	readme := filepath.Join(h.mainHome, "README.md")
+	for i, c := range []struct{ text, want string }{
+		{"notes of my own", ReadmeHeader + "\n\nnotes of my own"},
+		{" \n", ""},
+		{"", ""}, // removed
+	} {
+		if os.WriteFile(readme, []byte(c.text), 0o644); c.text == "" {
+			os.Remove(readme)
+		}
+		h.drop(h.mainHome, "go.md", "go")
+		h.waitEnds(h.mainID, i+1)
+		reqs := h.requests()
+		if got := reqs[len(reqs)-1].System[1].Text; got != c.want {
+			t.Fatalf("README %q was sent as %q, want %q", c.text, got, c.want)
+		}
+	}
+}
+
 func TestBasicRun(t *testing.T) {
 	h := newHarness(t, step("echo hello", 100), done())
 	h.start()
@@ -29,7 +52,7 @@ func TestBasicRun(t *testing.T) {
 		t.Fatalf("requests %d", len(reqs))
 	}
 	sys := reqs[0].System
-	if len(sys) != 2 || sys[0].Text != SystemPrompt || sys[1].Text != seed.README {
+	if len(sys) != 2 || sys[0].Text != SystemPrompt || sys[1].Text != ReadmeHeader+"\n\n"+seed.README {
 		t.Fatalf("system %+v", sys)
 	}
 	if len(reqs[0].Tools) != 1 || reqs[0].Tools[0].Name != "sh" || reqs[0].Model != "replay-1" {

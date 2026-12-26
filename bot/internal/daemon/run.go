@@ -141,7 +141,13 @@ func (a *agent) steps(ctx context.Context, j *journal.Writer, cfg plugin.Config,
 			a.logf("owner link: %v", err)
 		}
 	}
-	system := []proto.Segment{{Text: SystemPrompt + instructions}, {Text: a.readSegment("README.md")}}
+	readme := a.readSegment("README.md")
+	if strings.TrimSpace(readme) == "" {
+		readme = ""
+	} else {
+		readme = ReadmeHeader + "\n\n" + readme
+	}
+	system := []proto.Segment{{Text: SystemPrompt + instructions}, {Text: readme}}
 	records, shown, err := a.collectInbox(j, imageTypes)
 	if err != nil {
 		a.logf("inbox: %v", err)
