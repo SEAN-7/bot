@@ -363,6 +363,54 @@ func TestPrivilegeCommandLeftoversKilled(t *testing.T) {
 	}
 }
 
+// TestPrivilegeFullDisk: on a disk an agent has filled, up to what only root may
+// use, its messages are still collected when their folder needs another block,
+// and after a restart it starts without a README, and a new subagent with it.
+func TestPrivilegeFullDisk(t *testing.T) {
+	h, _ := rootHarness(t, step("rm README.md; sync .; while cat /dev/zero >>fill; sync .; head -c 4096 /dev/zero >>fill; do :; done 2>/dev/null; head -c 4096 /dev/zero >more; echo full=$?; df . | tail -n 1; grep CapEff /proc/self/status", 100), done())
+	image := filepath.Join(h.root, "disk")
+	for _, args := range [][]string{
+		{"truncate", "-s", "16M", image},
+		{"mkfs.ext4", "-q", "-b", "4096", "-I", "256", "-m", "20", image},
+		{"mount", "-o", "loop", image, h.cfg.Homes},
+	} {
+		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+	}
+	t.Cleanup(func() {
+		h.stop()
+		exec.Command("umount", h.cfg.Homes).Run()
+	})
+	h.start()
+	h.drop(h.mainHome, "go.md", "go")
+	h.waitEnds(h.mainID, 1)
+	tool := h.toolOutput("full=")
+	exitCodes(t, tool, false, "full")
+	if !strings.Contains(tool, "CapEff:\t0000000000000000\n") {
+		t.Fatalf("a command has the helper's capability: %q", tool)
+	}
+	for i := range 100 {
+		h.drop(h.mainHome, fmt.Sprintf("a-message-with-a-name-as-long-as-usual-%d.md", i), "hello")
+	}
+	processed := filepath.Join(h.mainHome, "inbox", "processed")
+	waitFor(t, "every message in processed", func() bool {
+		files, _ := os.ReadDir(processed)
+		return len(files) == 101
+	})
+	if info, err := os.Stat(processed); err != nil || info.Size() <= 4096 {
+		t.Fatalf("processed needed no new block: %v %v", info, err)
+	}
+	h.stop()
+	child := rootChild(t, h, "a")
+	h.start()
+	for _, path := range []string{filepath.Join(h.mainHome, "README.md"), filepath.Join(h.childHome(child), "config.json")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestPrivilegeHelperNotDumpable(t *testing.T) {
 	h, _ := rootHarness(t, step("cat /proc/$(pgrep -f 'daemon.test _fsio' | head -n 1)/environ >/dev/null; echo environ-rc=$?", 100), done())
 	h.start()

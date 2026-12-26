@@ -104,7 +104,10 @@ may be given, until it restarts.
 agent home or control directory as root. It runs one long-lived helper per
 user (`agent _fsio`, with that user's uid, gid and groups, driven by JSON
 lines over a pipe), so the kernel applies that user's permissions and a
-planted symlink reaches only what the user could. A home is accessed
+planted symlink reaches only what the user could. The helper alone has
+`CAP_SYS_RESOURCE`, when the daemon has it: ext4 then lets it use the blocks
+reserved for root, so an agent that filled the disk still gets its messages
+and can start. A home is accessed
 through its agent's helper, a control directory through its parent's, and
 `/etc/agent` through a root helper. A helper that dies is restarted and the
 affected run retried. Operations: `list`, `read` (regular files, byte

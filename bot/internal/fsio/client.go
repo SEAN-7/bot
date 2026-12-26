@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -46,7 +48,7 @@ func (c *Client) spawn() error {
 	cmd.Dir = "/"
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	cmd.Stderr = os.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: c.user}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: c.user, AmbientCaps: reserve()}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -65,6 +67,20 @@ func (c *Client) spawn() error {
 
 // Pid is the process id of the current helper.
 func (c *Client) Pid() int { return int(c.pid.Load()) }
+
+// reserve is the capability that lets a helper use the disk space kept for
+// root, so that an agent that filled the disk still gets its messages and can
+// start. A daemon that lacks it, as in some containers, cannot pass it on.
+func reserve() []uintptr {
+	const sysResource = 24
+	status, _ := os.ReadFile("/proc/self/status")
+	_, line, _ := strings.Cut(string(status), "\nCapEff:\t")
+	line, _, _ = strings.Cut(line, "\n")
+	if caps, _ := strconv.ParseUint(line, 16, 64); caps>>sysResource&1 == 0 {
+		return nil
+	}
+	return []uintptr{sysResource}
+}
 
 func (c *Client) Close() error {
 	c.mu.Lock()

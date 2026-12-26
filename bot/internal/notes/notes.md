@@ -3,6 +3,11 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.14.2
+- On a full disk where some space is reserved for root, messages are still
+  collected, and an agent without a README or a new subagent still starts.
+  Before, one message could fail again every second until space was freed.
+
 ## 0.14.1
 - With `anthropic` and `openai`, the option `cache` in `config.json` sets the
   prompt cache: `off`, `short` or `long`. Without it, requests are as before.
