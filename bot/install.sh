@@ -7,10 +7,10 @@ set -eu
 
 REPO=SEAN-7/bot
 # BEGIN CHECKSUMS
-VERSION=0.14.2
-SHA_source=1d2b5211c13fa5b64c862293d23cfd9b0aef233ba9c4d31aaddeeaf1e459fad6
-SHA_agent_linux_amd64=95c1fa7cb359fd6c5ad5bf58aef298f7fd22ed323c606a63079ba04f12788065
-SHA_agent_linux_arm64=2c3d73a0afbe75ee6fd4ebd3d467aebacd49495e9c8bc58cdbdad3d3f29b32c3
+VERSION=0.15.1
+SHA_source=7b8d5b359b59bff6b08a91de5371617792358511339b3d1c04aa8ac453228d3e
+SHA_agent_linux_amd64=a11d5314bbe9d0304cf4ec640887848626ab7c7a8efa0bbb0281117d2bf0dbd8
+SHA_agent_linux_arm64=210de79d2f8ce8508d05028156dc14b94acaea9089ac7c83fcae58f59fe905c9
 SHA_plugin_anthropic_linux_amd64=40203705032a49d02bfcb26ef1e8041d361d56df233242854a2ab2d28cb52d44
 SHA_plugin_anthropic_linux_arm64=de49c85926d430b79f81caa70bd22b77c6dfc6d78dd32a69154285cc437797b6
 SHA_plugin_openai_compatible_linux_amd64=5f64d2cc9589f5e9576bfb6ca6447c59973427e97b11e89ea796a9877248edb9
@@ -101,7 +101,7 @@ main() {
 	else
 		command -v curl >/dev/null || die "missing curl"
 	fi
-	for tool in sha256sum groupadd useradd gpasswd pkill pgrep systemctl loginctl crontab; do
+	for tool in sha256sum groupadd useradd gpasswd pkill pgrep systemctl systemd-run loginctl crontab; do
 		command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 	done
 
@@ -124,19 +124,6 @@ main() {
 	fi
 	[ ! -e /var/lib/agent/pool.json ] || die "complete the v0.9.0 user migration before upgrading"
 
-	# A subagent reaches its owner's inbox through an ACL: the daemon runs
-	# setfacl, from the acl package, at every admission.
-	if ! command -v setfacl >/dev/null 2>&1; then
-		if command -v apt-get >/dev/null 2>&1; then
-			DEBIAN_FRONTEND=noninteractive apt-get install -y acl >/dev/null || true
-		fi
-		command -v setfacl >/dev/null 2>&1 || die "setfacl is missing and could not be installed; install the acl package, without which no subagent can be admitted"
-	fi
-
-	if ! command -v git >/dev/null 2>&1; then
-		DEBIAN_FRONTEND=noninteractive apt-get install -y git || die "install Git first"
-	fi
-
 	case $(uname -m) in
 	x86_64) ARCH=amd64 ;;
 	aarch64 | arm64) ARCH=arm64 ;;
@@ -158,13 +145,33 @@ main() {
 
 	say "Installing agent harness v$VERSION ($ARCH)"
 	# Downloads go to a directory only root can read (mktemp -d makes it
-	# 0700), removed on exit.
-	tmp=$(mktemp -d)
+	# 0700), removed on exit. It is where the binary will be, since some
+	# machines let nothing run from /tmp.
+	tmp=$(mktemp -d /usr/local/bin/.agent-install.XXXXXX)
 	trap finish EXIT
 	download "agent-linux-$ARCH" "$tmp/agent" || die "could not download agent-linux-$ARCH"
 	eval "want=\$SHA_agent_linux_$ARCH"
 	got=$(sha256sum "$tmp/agent" | cut -d' ' -f1)
 	[ "$got" = "$want" ] || die "checksum mismatch for agent-linux-$ARCH: got $got, want $want"
+
+	# The daemon runs each command in a cgroup and ends it by killing that, so
+	# the new binary does so once, in a service like its own.
+	chmod 700 "$tmp/agent"
+	why=$(systemd-run --quiet --collect --pipe --wait --property=Delegate=yes "$tmp/agent" _cgroup </dev/null 2>&1) ||
+		die "this machine cannot run commands in cgroups of their own, which needs Linux 5.14 or later with cgroup v2 and, in a container, the right to make cgroups. Nothing was changed. ($why)"
+
+	# A subagent reaches its owner's inbox through an ACL: the daemon runs
+	# setfacl, from the acl package, at every admission.
+	if ! command -v setfacl >/dev/null 2>&1; then
+		if command -v apt-get >/dev/null 2>&1; then
+			DEBIAN_FRONTEND=noninteractive apt-get install -y acl >/dev/null || true
+		fi
+		command -v setfacl >/dev/null 2>&1 || die "setfacl is missing and could not be installed; install the acl package, without which no subagent can be admitted"
+	fi
+
+	if ! command -v git >/dev/null 2>&1; then
+		DEBIAN_FRONTEND=noninteractive apt-get install -y git || die "install Git first"
+	fi
 
 	install -d -m 755 -o root -g root /var/lib/agent
 	stage=$(mktemp -d /var/lib/agent/.source.XXXXXX)
@@ -253,6 +260,8 @@ TimeoutStopSec=17min
 # A command that runs the machine out of memory is killed by the kernel and
 # its agent sees the failure; the rest of the service keeps running.
 OOMPolicy=continue
+# The daemon runs each command in a cgroup of its own below the service's.
+Delegate=yes
 
 [Install]
 WantedBy=multi-user.target
