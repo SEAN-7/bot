@@ -31,5 +31,5 @@ echo "50000 100000" >"$group/cpu.max"
 cd /mnt/src/internal/daemon
 (
 	echo 0 >"$group/cgroup.procs"
-	AGENT_ROOT_TESTS=1 REPLAY_BIN=/mnt/tests/replay TMPDIR=/mnt/tests exec /mnt/tests/daemon.test -test.run "${3:-Privilege}" -test.v
+	AGENT_ROOT_TESTS=1 REPLAY_BIN=/mnt/tests/replay TMPDIR=/mnt/tests exec /mnt/tests/daemon.test -test.run Privilege -test.v
 )

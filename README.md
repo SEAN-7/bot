@@ -9,8 +9,7 @@ tools) itself as files on the machine.
 You need:
 
 - a Linux VM with systemd, Linux 5.14 or later and cgroup v2, and root on it:
-  Ubuntu 22.04, Debian 12 or newer. RHEL 9, Rocky Linux 9 and AlmaLinux 9 have
-  these too, but are not tested;
+  Ubuntu 22.04, Debian 12 or newer;
 - an API key from a model provider: Anthropic, OpenAI, or any
   OpenAI-compatible service.
 
