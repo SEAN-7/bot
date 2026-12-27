@@ -122,13 +122,14 @@ processes are dead.
 
 **Shell commands.** Credentials are set before exec. The unit has
 `Delegate=yes`: at start the daemon moves into the cgroup `daemon` below its
-service's, and each command starts in another beside it, named after its
-user, with an equal share of the processor. They are root's, so an agent
-cannot leave, enter or kill one. When a command finishes, `cgroup.kill` ends
-all of its cgroup at once, a fork bomb included, and the cgroup is removed.
-Processes in other cgroups (the user's systemd, cron) are untouched. This
-needs cgroup v2 and Linux 5.14: the installer refuses a machine without them.
-Tests without root do not use cgroups.
+service's, and each command starts in another beside it, named after its user,
+with an equal share of the processor and half of the service's limit on
+processes (`TasksMax`), so one fork bomb leaves room for the rest. They are
+root's, so an agent cannot leave, enter or kill one. When a command finishes,
+`cgroup.kill` ends all of its cgroup at once, a fork bomb included, and the
+cgroup is removed. Processes in other cgroups (the user's systemd, cron) are
+untouched. This needs cgroup v2 and Linux 5.14: the installer refuses a
+machine without them. Tests without root do not use cgroups.
 
 **Plugins** run as the system user `agent-provider` (no login, no home),
 with the credentials file's variables and a minimal `PATH` in their

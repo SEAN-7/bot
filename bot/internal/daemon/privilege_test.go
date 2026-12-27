@@ -392,7 +392,8 @@ func TestPrivilegeCheckCgroup(t *testing.T) {
 }
 
 // TestPrivilegeCommandCgroup: a command cannot leave its cgroup, enter or
-// kill another, or make one, and its end leaves another agent's command alone.
+// kill another, make one or raise its limit of half of the service's processes,
+// and its end leaves another agent's command alone.
 func TestPrivilegeCommandCgroup(t *testing.T) {
 	h, user := rootHarness(t)
 	h.start()
@@ -402,7 +403,8 @@ func TestPrivilegeCommandCgroup(t *testing.T) {
 		matchStep("task-for-main", `sleep 300 & own=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); up=${own%/*}
 echo "in=${own##*/}."; ls -d $up/daemon
 echo $$ >$up/daemon/cgroup.procs; echo rc1=$?; echo $$ >$up/cgroup.procs; echo rc2=$?
-echo 1 >$up/daemon/cgroup.kill; echo rc3=$?; echo 1 >$own/cgroup.kill; echo rc4=$?; mkdir $own/x; echo rc5=$?`, 100))
+echo 1 >$up/daemon/cgroup.kill; echo rc3=$?; echo 1 >$own/cgroup.kill; echo rc4=$?; mkdir $own/x; echo rc5=$?
+echo max >$own/pids.max; echo rc6=$?; echo half=$(($(cat $up/pids.max) / $(cat $own/pids.max)))`, 100))
 	h.drop(homeA, "task.md", "task-for-a")
 	waitFor(t, "the subagent's command", func() bool {
 		_, err := os.Stat(filepath.Join(homeA, "running"))
@@ -410,11 +412,14 @@ echo 1 >$up/daemon/cgroup.kill; echo rc3=$?; echo 1 >$own/cgroup.kill; echo rc4=
 	})
 	h.drop(h.mainHome, "go.md", "task-for-main")
 	h.waitEnds(h.mainID, 1)
-	tool := h.toolOutput("rc5=")
+	tool := h.toolOutput("rc6=")
 	if !strings.Contains(tool, "in="+user+".") || !strings.Contains(tool, "/daemon\n") || !strings.Contains(tool, "left running: sleep.") {
 		t.Fatalf("tool %q", tool)
 	}
-	exitCodes(t, tool, false, "rc1", "rc2", "rc3", "rc4", "rc5")
+	exitCodes(t, tool, false, "rc1", "rc2", "rc3", "rc4", "rc5", "rc6")
+	if !strings.Contains(tool, "half=2\n") {
+		t.Fatalf("a command may start as many processes as the whole service: %q", tool)
+	}
 	h.waitEnds(childID("a"), 1)
 	exitCodes(t, h.toolOutput("survived="), true, "survived")
 }

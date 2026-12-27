@@ -77,6 +77,7 @@ from before 0.9.0 need v0.9.0 to migrate the old inboxes first.
 - When the machine runs out of memory, the kernel kills the process using
   it; your command returns that failure (usually exit status 137) and the
   run continues.
+- A command can have at most half of the service's processes (`TasksMax`).
 
 ## Runs
 

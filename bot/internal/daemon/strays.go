@@ -26,7 +26,7 @@ import (
 // agent's command, once in a process, and returns its directory. The daemon
 // moves into a cgroup beside them, since one that shares out the processor
 // can hold no processes itself; however many processes a command starts,
-// they then get no more of it than the daemon.
+// they then get no more of it than the daemon, and shell.Run can limit them.
 var serviceCgroup = sync.OnceValues(func() (string, error) {
 	data, err := os.ReadFile("/proc/self/cgroup")
 	if err != nil {
@@ -41,10 +41,12 @@ var serviceCgroup = sync.OnceValues(func() (string, error) {
 	if err := os.WriteFile(filepath.Join(own, "cgroup.procs"), []byte("0"), 0); err != nil {
 		return "", err
 	}
-	// ENOENT: a container was given no share of the processor to divide.
-	err = os.WriteFile(filepath.Join(dir, "cgroup.subtree_control"), []byte("+cpu"), 0)
-	if err != nil && !errors.Is(err, syscall.ENOENT) {
-		return "", err
+	for _, share := range []string{"+cpu", "+pids"} {
+		// ENOENT: a container was given none to divide.
+		err := os.WriteFile(filepath.Join(dir, "cgroup.subtree_control"), []byte(share), 0)
+		if err != nil && !errors.Is(err, syscall.ENOENT) {
+			return "", err
+		}
 	}
 	return dir, nil
 })

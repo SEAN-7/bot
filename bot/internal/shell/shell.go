@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -87,6 +88,14 @@ func Run(ctx context.Context, command string, o Options) (Result, error) {
 	if o.Cgroup != "" {
 		if err := os.Mkdir(o.Cgroup, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 			return Result{}, err
+		}
+		// Half of the processes the service may have, so that a fork bomb
+		// leaves the rest to the daemon and the other agents.
+		most, _ := os.ReadFile(filepath.Join(filepath.Dir(o.Cgroup), "pids.max"))
+		if n, err := strconv.Atoi(strings.TrimSpace(string(most))); err == nil {
+			if err := os.WriteFile(filepath.Join(o.Cgroup, "pids.max"), []byte(strconv.Itoa(n/2)), 0); err != nil {
+				return Result{}, err
+			}
 		}
 		dir, err := os.Open(o.Cgroup)
 		if err != nil {
