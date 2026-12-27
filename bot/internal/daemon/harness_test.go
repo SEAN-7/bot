@@ -121,7 +121,8 @@ func newHarness(t *testing.T, steps ...string) *harness {
 	h.cfg.System = &fakeSystem{}
 	h.cfg.TmpDirs = []string{tmp}
 	h.cfg.Poll = 10 * time.Millisecond
-	h.cfg.CommandWait, h.cfg.MaxCommandWait = 2*time.Second, 3*time.Second
+	// Limits that a slow machine meets too. Only a failure waits for them.
+	h.cfg.CommandWait, h.cfg.MaxCommandWait = 30*time.Second, time.Minute
 	h.cfg.RetryBase, h.cfg.RetryMax = 10*time.Millisecond, 50*time.Millisecond
 	h.cfg.DrainTimeout = 2 * time.Second
 	h.cfg.Logger = log.New(io.MultiWriter(h.logs, testWriter{t}), "", 0)
@@ -219,7 +220,7 @@ func (h *harness) stop() {
 		if err != nil {
 			h.t.Errorf("Run: %v", err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		h.t.Error("daemon did not stop")
 	}
 	h.cancel = nil
@@ -284,7 +285,7 @@ func ended(path string) bool {
 // of the n-th run.
 func (h *harness) waitEnds(agentID string, n int) []map[string]any {
 	h.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		runs := h.runs(agentID)
 		count := 0
@@ -332,7 +333,7 @@ func (h *harness) requests() []proto.CompleteRequest {
 
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)

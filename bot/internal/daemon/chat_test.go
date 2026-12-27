@@ -43,7 +43,7 @@ func short(t *testing.T, d time.Duration) context.Context {
 func TestBotPrintsOnlyTheFinalReply(t *testing.T) {
 	h := newHarness(t, `{"text":"Looking.","command":"echo private","usage":{"input_tokens":1}}`, reply(`Two\nthings.`))
 	h.start()
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "What's", "on today?")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "What's", "on today?")
 	if err != nil || out != "Two\nthings.\n" {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -55,7 +55,7 @@ func TestBotPrintsOnlyTheFinalReply(t *testing.T) {
 func TestBotMessageFileIsPrivate(t *testing.T) {
 	h := newHarness(t, reply("hi"))
 	h.start()
-	if _, _, err := h.bot(short(t, 10*time.Second), "", false, "secret"); err != nil {
+	if _, _, err := h.bot(short(t, time.Minute), "", false, "secret"); err != nil {
 		t.Fatal(err)
 	}
 	files, _ := filepath.Glob(filepath.Join(h.mainHome, "inbox", "processed", "*.md"))
@@ -79,7 +79,7 @@ func TestBotJoinsARunInProgress(t *testing.T) {
 	h.waitEnds("main", 1)
 	h.sendOwner("second")
 	waitFor(t, "the second run's command", func() bool { return len(h.requests()) == 2 })
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "third")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "third")
 	if err != nil || out != "new answer\n" {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -91,7 +91,7 @@ func TestBotJoinsARunInProgress(t *testing.T) {
 func TestBotFollowsAContextReset(t *testing.T) {
 	h := newHarness(t, step("true", 1), failure("context_overflow"), reply("after the reset"))
 	h.start()
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "long task")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "long task")
 	if err != nil || out != "after the reset\n" {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -100,7 +100,7 @@ func TestBotFollowsAContextReset(t *testing.T) {
 func TestBotReportsARejectedRequest(t *testing.T) {
 	h := newHarness(t, failure("invalid_request"))
 	h.start()
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "hello")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "hello")
 	if err == nil || !strings.Contains(err.Error(), "provider says no") || out != "" {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -109,7 +109,7 @@ func TestBotReportsARejectedRequest(t *testing.T) {
 func TestBotReportsARunWithoutAReply(t *testing.T) {
 	h := newHarness(t, reply(""))
 	h.start()
-	out, errs, err := h.bot(short(t, 10*time.Second), "", false, "hello")
+	out, errs, err := h.bot(short(t, time.Minute), "", false, "hello")
 	if err != nil || out != "" || !strings.Contains(errs, "without a reply") {
 		t.Fatalf("out %q, stderr %q, err %v", out, errs, err)
 	}
@@ -140,7 +140,7 @@ func TestBotToAnotherAgent(t *testing.T) {
 	h := newHarness(t, reply("from research"))
 	h.start()
 	h.childHome(topLevel(t, h, "research"))
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "-to", "research", "hello")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "-to", "research", "hello")
 	if err != nil || out != "from research\n" || len(h.runs("research")) != 1 {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -159,7 +159,7 @@ func TestBotUnknownAgent(t *testing.T) {
 func TestBotChat(t *testing.T) {
 	h := newHarness(t, reply("one"), reply("two"))
 	h.start()
-	out, _, err := h.bot(short(t, 10*time.Second), "first\n\n  \nsecond\n", true)
+	out, _, err := h.bot(short(t, time.Minute), "first\n\n  \nsecond\n", true)
 	if err != nil || strings.Index(out, "one\n") < 0 || strings.Index(out, "two\n") < strings.Index(out, "one\n") {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -172,7 +172,7 @@ func TestBotChat(t *testing.T) {
 func TestBotPipedMessage(t *testing.T) {
 	h := newHarness(t, reply("read it"))
 	h.start()
-	out, _, err := h.bot(short(t, 10*time.Second), "line one\nline two\n", false)
+	out, _, err := h.bot(short(t, time.Minute), "line one\nline two\n", false)
 	if err != nil || out != "read it\n" || !h.sawRecord(`line one\nline two`) {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -185,7 +185,7 @@ func TestBotPipedMessage(t *testing.T) {
 func TestBotStripsControlCharacters(t *testing.T) {
 	h := newHarness(t, reply(`a\u001b]0;x\u0007\tb\r\u009bc`))
 	h.start()
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "hello")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "hello")
 	if err != nil || out != "a]0;x\tbc\n" {
 		t.Fatalf("out %q, err %v", out, err)
 	}
@@ -217,7 +217,7 @@ func TestPrivilegeBot(t *testing.T) {
 	os.Remove(link)
 	os.Symlink(trap, link)
 	os.Lchown(link, uid, gid)
-	out, _, err := h.bot(short(t, 10*time.Second), "", false, "hello")
+	out, _, err := h.bot(short(t, time.Minute), "", false, "hello")
 	if err != nil || out != "hi\n" {
 		t.Fatalf("out %q, err %v", out, err)
 	}

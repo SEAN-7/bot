@@ -117,7 +117,6 @@ printf task-for-c > .m && mv .m agents/c/home/inbox/m.md; echo mv=$?
 ls agents/c/home/ agents/c/home/inbox/ >/dev/null; echo ls=$?
 touch agents/c/home/x; echo touch=$?`, 100),
 		reply("done"), reply("done"))
-	h.cfg.CommandWait = 10 * time.Second
 	h.start()
 	h.drop(h.mainHome, "go.md", "task-for-main")
 	h.waitEnds(h.mainID, 1)

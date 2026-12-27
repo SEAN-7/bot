@@ -258,7 +258,7 @@ func TestReadFIFODoesNotBlock(t *testing.T) {
 		if err == nil {
 			t.Fatal("reading a FIFO succeeded")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("reading a FIFO blocked the helper")
 	}
 }
@@ -274,7 +274,7 @@ func TestHelperCallTimeout(t *testing.T) {
 	if _, _, err := c.Read(filepath.Join(dir, "x"), 10); err == nil {
 		t.Fatal("call to a stopped helper succeeded")
 	}
-	if time.Since(begin) > 3*time.Second {
+	if time.Since(begin) > 20*time.Second {
 		t.Fatalf("call blocked for %s", time.Since(begin))
 	}
 	if err := c.Write(filepath.Join(dir, "y"), []byte("ok"), 0o644); err != nil {

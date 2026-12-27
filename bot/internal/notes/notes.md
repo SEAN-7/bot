@@ -3,7 +3,9 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
-## 0.15.0
+## 0.15.1
+- 0.15.0 was never published: a test ran out of time on the machine that
+  builds releases. This is the same harness.
 - A command that starts processes without end, such as a fork bomb, ends with
   everything it started. Before, it could keep an agent stuck until a restart.
 

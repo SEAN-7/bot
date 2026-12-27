@@ -195,7 +195,7 @@ func TestCommandTimeout(t *testing.T) {
 		t.Fatalf("end %s", end)
 	}
 	tool := h.requests()[1].Messages[2].Content
-	if !strings.HasPrefix(tool, "Command timed out after 300ms; its process group was killed. Give it a longer wait (up to 3s)") {
+	if !strings.HasPrefix(tool, "Command timed out after 300ms; its process group was killed. Give it a longer wait (up to 60s)") {
 		t.Fatalf("tool %q", tool)
 	}
 }

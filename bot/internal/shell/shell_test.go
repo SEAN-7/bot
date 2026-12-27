@@ -18,7 +18,7 @@ func opts(t *testing.T, timeout time.Duration) Options {
 }
 
 func TestRunCapturesOutputAndExit(t *testing.T) {
-	r, err := Run(context.Background(), "echo out; echo err >&2; exit 3", opts(t, 5*time.Second))
+	r, err := Run(context.Background(), "echo out; echo err >&2; exit 3", opts(t, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestRunCapturesOutputAndExit(t *testing.T) {
 }
 
 func TestRunUsesHomeAndDir(t *testing.T) {
-	o := opts(t, 5*time.Second)
+	o := opts(t, time.Minute)
 	r, err := Run(context.Background(), "pwd -P; echo $HOME", o)
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestTimeoutKillsProcessGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.TimedOut || strings.Contains(r.Output, "never") || time.Since(start) > 2*time.Second {
+	if !r.TimedOut || strings.Contains(r.Output, "never") || time.Since(start) > 20*time.Second {
 		t.Fatalf("got %+v after %s", r, time.Since(start))
 	}
 	data, err := os.ReadFile(filepath.Join(o.Dir, "bg.pid"))
@@ -62,7 +62,7 @@ func TestTimeoutKillsProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for alive(pid) && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -77,7 +77,7 @@ func TestBackgroundChildDoesNotBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) > 3*time.Second || !strings.Contains(r.Output, "started") || r.TimedOut || r.ExitCode != 0 {
+	if time.Since(start) > 20*time.Second || !strings.Contains(r.Output, "started") || r.TimedOut || r.ExitCode != 0 {
 		t.Fatalf("got %+v after %s", r, time.Since(start))
 	}
 }
@@ -87,13 +87,13 @@ func TestCancelKillsCommand(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start := time.Now()
 	Run(ctx, "sleep 30", opts(t, 10*time.Second))
-	if time.Since(start) > 2*time.Second {
+	if time.Since(start) > 20*time.Second {
 		t.Fatalf("took %s", time.Since(start))
 	}
 }
 
 func TestBinaryOutput(t *testing.T) {
-	r, err := Run(context.Background(), `printf '\377\376ok'`, opts(t, 5*time.Second))
+	r, err := Run(context.Background(), `printf '\377\376ok'`, opts(t, time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}

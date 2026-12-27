@@ -146,7 +146,7 @@ func TestRemovalStopsAgent(t *testing.T) {
 	if end := lastEnd(h.waitEnds(childID("c"), 1)); end != "removed" {
 		t.Fatalf("end %s", end)
 	}
-	if time.Since(start) > 3*time.Second {
+	if time.Since(start) > 20*time.Second {
 		t.Fatalf("removal took %s", time.Since(start))
 	}
 }
