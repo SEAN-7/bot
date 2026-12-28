@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -520,9 +521,32 @@ func TestRefusedContent(t *testing.T) {
 		`{"error":{"code":403,"message":"Key limit exceeded (total limit)"}}`:                                                           "",
 		`{"error":{"code":403,"message":"Budget limit exceeded","metadata":{"limit_source":"openrouter_key_limit"}}}`:                   "",
 		`Forbidden`: "",
+		`{"error":{"code":403,"message":"flagged","metadata":{"error_type": "refusal","provider_code":"cyber_policy"}}}`: proto.ErrInvalidRequest,
+		`{"error":{"code":403,"message":"flagged","metadata":{"error_type":"content_policy_violation"}}}`:                proto.ErrInvalidRequest,
+		`{"error":{"code":403,"message":"no rights","metadata":{"error_type":"permission_denied"}}}`:                     "",
+		`{"error":{"code":403,"message":"no rights","metadata":"refusal"}}`:                                              "",
 	} {
-		if r := handlerFor(newFake(t, 403, body)).Complete(t.Context(), baseRequest()); r.Error == nil || r.Error.Kind != kind {
+		if r := handlerFor(newFake(t, 403, body)).Complete(t.Context(), baseRequest()); r.Error == nil || r.Error.Kind != kind || !strings.HasPrefix(r.Error.Message, "HTTP 403: ") {
 			t.Errorf("%s: %+v", body, r.Error)
+		}
+	}
+	// A refusal after some text has come arrives with status 200, of the whole or of the choice.
+	for _, body := range []string{`{"error":%s}`, `{"choices":[{"finish_reason":"error","message":{"content":"Let"},"error":%s}]}`} {
+		for mark, want := range map[string]proto.Error{
+			"refusal":              {Kind: proto.ErrInvalidRequest, Message: "HTTP 403: flagged"},
+			"provider_unavailable": {Message: "API error: flagged"},
+		} {
+			r := parseResponse(fmt.Appendf(nil, body, `{"code":403,"message":"flagged","metadata":{"error_type":"`+mark+`"}}`))
+			if r.Error == nil || *r.Error != want {
+				t.Errorf("%s %s: %+v", body, mark, r.Error)
+			}
+		}
+	}
+	// A filter that leaves nothing of the answer refuses too. Words of refusal are an answer.
+	for message, kind := range map[string]string{`{"content":null}`: proto.ErrInvalidRequest, `{"content":"","refusal":"No."}`: "", `{"content":"Half"}`: ""} {
+		r := parseResponse([]byte(`{"choices":[{"finish_reason":"content_filter","message":` + message + `}],"usage":{"prompt_tokens":9}}`))
+		if r.Usage.InputTokens != 9 || (r.Error != nil) != (kind != "") || r.Error != nil && r.Error.Kind != kind {
+			t.Errorf("%s: %+v %v", message, r, r.Error)
 		}
 	}
 }

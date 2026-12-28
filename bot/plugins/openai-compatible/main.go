@@ -161,8 +161,24 @@ type responseMessage struct {
 }
 
 type apiError struct {
-	Message string `json:"message"`
-	Code    any    `json:"code"`
+	Message  string `json:"message"`
+	Code     any    `json:"code"`
+	Metadata any    `json:"metadata"`
+}
+
+// refused recognises OpenRouter's marks for a request that a provider will not
+// answer because of what it says.
+func (e *apiError) refused() bool {
+	m, _ := e.Metadata.(map[string]any)
+	return m["error_type"] == "refusal" || m["error_type"] == "content_policy_violation"
+}
+
+// failure is an error that came with status 200.
+func (e *apiError) failure() proto.CompleteResponse {
+	if e.refused() {
+		return proto.CompleteResponse{Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: "HTTP 403: " + e.Message}}
+	}
+	return fail("API error: %s", e.Message)
 }
 
 // overflow recognises "request exceeds the context window" errors, which a
@@ -247,7 +263,7 @@ func (h handler) complete(ctx context.Context, req proto.CompleteRequest) proto.
 			resp.Error.Kind = proto.ErrContextOverflow
 		// Some of OpenRouter's hosts answer 415 to an image they cannot take. Its
 		// 403 names what it refuses in a request, or is about the key, to retry.
-		case code == 400, code == 415, code == 403 && (bytes.Contains(data, []byte(`"flagged_input":`)) || bytes.Contains(data, []byte(`"patterns":`))):
+		case code == 400, code == 415, code == 403 && (e.Error != nil && e.Error.refused() || bytes.Contains(data, []byte(`"flagged_input":`)) || bytes.Contains(data, []byte(`"patterns":`))):
 			resp.Error.Kind = proto.ErrInvalidRequest
 		}
 		return resp
@@ -380,10 +396,10 @@ func parseResponse(data []byte) proto.CompleteResponse {
 		return fail("invalid response: %v: %s", err, clip(string(data), 2000))
 	}
 	if r.Error != nil {
-		return fail("API error: %s", r.Error.Message)
+		return r.Error.failure()
 	}
 	if len(r.Choices) > 0 && r.Choices[0].Error != nil {
-		return fail("API error: %s", r.Choices[0].Error.Message)
+		return r.Choices[0].Error.failure()
 	}
 	if len(r.Choices) > 0 && r.Choices[0].FinishReason == "error" {
 		return fail("the model host failed partway through the answer")
@@ -413,6 +429,9 @@ func parseResponse(data []byte) proto.CompleteResponse {
 	}
 	if resp.Text == "" && msg.Refusal != "" {
 		resp.Text = msg.Refusal
+	}
+	if r.Choices[0].FinishReason == "content_filter" && resp.Text == "" && len(msg.ToolCalls) == 0 {
+		return proto.CompleteResponse{Usage: resp.Usage, Error: &proto.Error{Kind: proto.ErrInvalidRequest, Message: "a content filter left nothing of the answer"}}
 	}
 	if len(msg.ToolCalls) > 0 {
 		command, wait, err := parseCommand(msg.ToolCalls[0].Function.Arguments)

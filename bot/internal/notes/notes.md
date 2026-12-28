@@ -3,6 +3,11 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.15.2
+- With `openai-compatible`, a request that a provider refuses for its content, as
+  OpenRouter marks it, ends the run after one try. Before, some were sent again
+  without end. So does an answer of which a content filter left nothing.
+
 ## 0.15.1
 - 0.15.0 was never published: a test ran out of time on the machine that
   builds releases. This is the same harness.
