@@ -1,8 +1,7 @@
 # README
 
-This file is yours. It is loaded into every model call of every run, so
-what you write here is what you will know at the start of each run.
-Nothing else carries over between runs unless you read it from disk.
+This file is yours. It is sent with every model call, so what you write
+here is what you will know at the start of each run.
 
-~/source is the shared read-only Git repository for this release.
-The harness lives in bot/, with design documents in bot/docs/.
+~/source also leads to your source. The harness lives in bot/, with its
+documents in bot/docs/.

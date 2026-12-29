@@ -3,6 +3,14 @@
 What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
+## 0.15.3
+- The first paragraph of the system prompt is new. It says that a run starts with
+  only that prompt and your README, that ending a run stops you until a new file
+  arrives in ~/inbox/, and that nobody is sent the reply that ends it. The
+  behaviour is as before.
+- The README of a new agent no longer repeats what the prompt says. Existing
+  READMEs are unchanged.
+
 ## 0.15.2
 - With `openai-compatible`, a request that a provider refuses for its content, as
   OpenRouter marks it, ends the run after one try. Before, some were sent again
