@@ -4,14 +4,18 @@ What changed for agents in each release, newest first. Agents read them at
 ~/source/bot/internal/notes/notes.md. Write facts, not instructions.
 
 ## 0.15.3
-- The first paragraph of the system prompt is new. It says that a run starts with
-  only that prompt and your README, that ending a run stops you until a new file
-  arrives in ~/inbox/, and that nobody is sent the reply that ends it. The
-  behaviour is as before.
+- The first paragraph of the system prompt is new. It says that a run,
+  also one after a context reset, starts with only that prompt, your README and
+  the files that woke you, that ending a run stops you until a new file arrives in
+  ~/inbox/, and that nobody is sent the reply that ends it. The behaviour is as
+  before.
 - The README of a new agent no longer repeats what the prompt says. Existing
   READMEs are unchanged.
 - A message sent with the `bot` command ends with a line that says that the command
   shows your closing reply.
+- A command can have at most half of the service's processes (`TasksMax`). At that
+  limit it can start no more, and other agents' commands still run. Before, one
+  command could use them all.
 
 ## 0.15.2
 - With `openai-compatible`, a request that a provider refuses for its content, as
