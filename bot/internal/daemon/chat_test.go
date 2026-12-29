@@ -50,6 +50,9 @@ func TestBotPrintsOnlyTheFinalReply(t *testing.T) {
 	if !h.sawRecord(`"from":"owner"`, `What's on today?`) {
 		t.Fatal("the agent did not get the message as its owner's")
 	}
+	if !h.sawRecord(`shows your closing reply`) {
+		t.Fatal("the agent is not told who reads its closing reply")
+	}
 }
 
 func TestBotMessageFileIsPrivate(t *testing.T) {

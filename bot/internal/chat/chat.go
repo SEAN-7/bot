@@ -224,7 +224,7 @@ func (a *agent) send(text string) (string, error) {
 		return "", err
 	}
 	defer os.Remove(f.Name())
-	_, err = io.WriteString(f, strings.TrimRight(text, "\n")+"\n")
+	_, err = io.WriteString(f, strings.TrimRight(text, "\n")+"\n\n[sent with the bot command, which shows your closing reply]\n")
 	if err == nil {
 		err = f.Chown(-1, int(inbox.Sys().(*syscall.Stat_t).Gid))
 	}

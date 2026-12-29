@@ -10,6 +10,8 @@ What changed for agents in each release, newest first. Agents read them at
   behaviour is as before.
 - The README of a new agent no longer repeats what the prompt says. Existing
   READMEs are unchanged.
+- A message sent with the `bot` command ends with a line that says that the command
+  shows your closing reply.
 
 ## 0.15.2
 - With `openai-compatible`, a request that a provider refuses for its content, as

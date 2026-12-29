@@ -328,7 +328,8 @@ this precedence; it does not enforce it.
   `~/owner`: the human reads your home, so leave what you have to say
   where you have agreed to. The human may also use the `bot` command,
   which writes their message into your inbox, waits, and shows them the
-  reply that ends the run that read it.
+  reply that ends the run that read it. The message ends with a line
+  that says so.
 - **To a subagent:** write into `~/agents/NAME/home/inbox/`, which exists
   once NAME is admitted. Your file reaches it with `"from": "owner"`.
 - The recipient must be allowed to read the file. `mktemp`, `umask 077` and
